@@ -48,6 +48,8 @@ export const Problem = ({}) => {
       handleNewMathProblem()
       // play modal lottie anime correct/incorrect
       setTimeout(() => {
+        // this setTimeout is needed b/c of a small bug where after the 1st time the animation 
+        // plays, it won't play again until a opposite lottie plays.
         modalGifRef?.current?.play()
       }, 1);
       // play lottie score animation
