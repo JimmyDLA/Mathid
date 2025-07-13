@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Text, View } from 'react-native';
 import { SafeScreen } from '@/components/templates';
 import { useAppContext } from '@/store/AppContext';
@@ -6,9 +6,10 @@ import { Keypad } from '@/components/organisms';
 import { generateMathProblem } from '@/helper'
 import { colors } from '@/theme/color';
 import LottieView from "lottie-react-native";
-import lottieTorphy from '../../../assets/lottie/lottie-trophy.json'
+import lottieCorrect from '../../../assets/lottie/lottie-correct.json'
 import lottieWrong from '../../../assets/lottie/lottie-wrong.json'
 import lottieStar from '../../../assets/lottie/lottie-star.json'
+import lottieTrophy from '../../../assets/lottie/lottie-trophy.json'
 
 
 export const Problem = ({}) => {
@@ -16,20 +17,20 @@ export const Problem = ({}) => {
   const operatorArr = Object.keys(operators).filter(key => operators[key])
   const [math, setMath] = useState(generateMathProblem(level, operatorArr))
   const [stars, setStars] = useState(0)
+  const [trophies, setTrophies] = useState(0)
   const [answer, setAnswer] = useState('')
   const [showModal, setShowModal] = useState(false)
   const [correct, setCorrect] = useState(false)
   const modalGifRef = useRef()
   const starRef = useRef()
+  const trophyRef = useRef()
 
   const handleNewMathProblem = () =>  setMath(generateMathProblem(level, operatorArr))
 
   const clearModal = () => {
     setTimeout(() => {
       setShowModal(false)
-    }, 2000);
-
-
+    }, 1700);
   }
 
   const handleCheck = () => {
@@ -42,18 +43,26 @@ export const Problem = ({}) => {
       setShowModal(true)
       // clear answer
       setAnswer('')
-      // call new math problem
       clearModal()
+      // call new math problem
       handleNewMathProblem()
+      // play modal lottie anime correct/incorrect
       setTimeout(() => {
         modalGifRef?.current?.play()
-      }, 10);
+      }, 1);
+      // play lottie score animation
       setTimeout(() => {
         starRef?.current?.play()
         setTimeout(() => {
-          setStars(stars + 1)
+          const totalStars = stars + 1;
+          setStars(totalStars)
+          if (totalStars % 10 === 0) {
+            const totalTrophies = totalStars / 10;
+            setTrophies(totalTrophies)
+            trophyRef?.current?.play()
+          }
         }, 800);
-      }, 2500);
+      }, 1800);
     } else {
       // else incorrect
       setCorrect(false)
@@ -77,13 +86,23 @@ export const Problem = ({}) => {
 
   return (
     <SafeScreen>
-      <Text style={{position: 'absolute', right: 90, top: 35, fontSize: 50}}>{stars}</Text>
+      <LottieView 
+        source={lottieTrophy}
+        style={{position: 'absolute', width: "100", height: "100", right: 150, top: 15 }}
+        loop={false}
+        autoPlay
+        ref={trophyRef}
+      />
+      <Text style={{position: 'absolute', right: 140, top: 35, fontSize: 50}}>{trophies}</Text>
       <LottieView 
         source={lottieStar}
-        style={{position: 'absolute', width: "100", height: "100", right: 0, top: 20}}
+        style={{position: 'absolute', width: "100", height: "100", right: 45, top: 20 }}
         loop={false}
+        autoPlay
         ref={starRef}
       />
+      <Text style={{position: 'absolute', right: 20, top: 35, fontSize: 50}}>{stars}</Text>
+
       <View style={styles.container}>
         <Text style={styles.num1}>{math.num1}</Text>
         <Text style={styles.operator}>{math.operatorSign}</Text>
@@ -95,7 +114,7 @@ export const Problem = ({}) => {
       {showModal && (
         <View style={styles.lottieCont}>
           <LottieView 
-            source={correct ? lottieTorphy : lottieWrong}
+            source={correct ? lottieCorrect : lottieWrong}
             style={{position: 'absolute', width: "100%", height: "60%"}}
             ref={modalGifRef}
             autoPlay
