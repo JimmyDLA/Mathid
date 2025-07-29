@@ -6,6 +6,7 @@ export type RootStackParamList = {
   [Paths.Startup]: undefined;
   [Paths.Home]: undefined;
   [Paths.Problem]: undefined;
+  [Paths.MiniGame]: undefined;
 };
 
 export type RootScreenProps<

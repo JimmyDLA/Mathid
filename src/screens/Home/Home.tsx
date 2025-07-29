@@ -1,4 +1,4 @@
-import { Text, View, TouchableOpacity } from 'react-native';
+import { Text, View, TouchableOpacity, Button } from 'react-native';
 import { AssetByVariant } from '@/components/atoms';
 import { Paths } from '@/navigation/paths';
 import { SafeScreen } from '@/components/templates';
@@ -70,6 +70,9 @@ export const Home = ({navigation}) => {
     navigation.push(Paths.Problem)
   }
 
+  const handleStartGame = () => {
+    navigation.push(Paths.MiniGame)
+  }
   return (
     <SafeScreen style={styles.homeCont}>
       <View>
@@ -81,6 +84,7 @@ export const Home = ({navigation}) => {
           <LevelButton handleClick={updateSelectedLevel} level={'hard'} isSelected={levelSelect === 'hard'} />
           <LevelButton handleClick={updateSelectedLevel} level={'veryHard'} isSelected={levelSelect === 'veryHard'} />
         </View>
+        <Button title='Mini Game' onPress={handleStartGame} />
       </View>
       <View>
         <Text  style={styles.header}>Choose Any Operator</Text>

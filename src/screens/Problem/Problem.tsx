@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { SafeScreen } from '@/components/templates';
 import { useAppContext } from '@/store/AppContext';
 import { Keypad } from '@/components/organisms';
+import { Paths } from '@/navigation/paths';
 import { generateMathProblem } from '@/helper'
 import { colors } from '@/theme/color';
 import LottieView from "lottie-react-native";
@@ -12,7 +13,7 @@ import lottieStar from '../../../assets/lottie/lottie-star.json'
 import lottieTrophy from '../../../assets/lottie/lottie-trophy.json'
 
 
-export const Problem = ({}) => {
+export const Problem = ({navigation}) => {
   const { state: { level, operators } } = useAppContext();
   const operatorArr = Object.keys(operators).filter(key => operators[key])
   const [math, setMath] = useState(generateMathProblem(level, operatorArr))
@@ -24,6 +25,13 @@ export const Problem = ({}) => {
   const modalGifRef = useRef()
   const starRef = useRef()
   const trophyRef = useRef()
+  
+  useEffect(() => {
+    if (trophies % 10 === 0) {
+      // push new screen with game
+      navigation.push(Paths.MiniGame)
+    }
+  }, [trophies])
 
   const handleNewMathProblem = () =>  setMath(generateMathProblem(level, operatorArr))
 
