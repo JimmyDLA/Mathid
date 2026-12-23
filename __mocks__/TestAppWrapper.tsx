@@ -10,7 +10,7 @@ import { queryClient, storage } from '@/App';
 
 function TestAppWrapper({ children }: PropsWithChildren) {
   return (
-    <GestureHandlerRootView>
+    <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider storage={storage}>{children}</ThemeProvider>
       </QueryClientProvider>

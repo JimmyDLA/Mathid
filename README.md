@@ -17,19 +17,33 @@ Mathid (math+kid) is a fun and engaging math game app built spefically for my ki
   - iPad iOS & Android tablet app
 - **Windows:**
   - Android tablet app (only)
-- React, React Native, Xcode, Node, and more.
+- React Native 0.89, Xcode 26+, Node 22.11+, CocoaPods, and Yarn.
 
 ### Installing
 
 1. Clone or download repo.
 2. cd into `Mathid` folder.
 3. run `yarn` to install dependencies.
-4. cd into `ios` folder.
-5. run `pod install` to install Cocopod's dependencies.
+4. run `bundle install` to install CocoaPods.
+5. run `cd ios && bundle exec pod install` to install iOS native dependencies.
 
 ### Executing program
 
-1. run `react-native run-[platform]` (platform: ios/android)
+1. Start Metro with `yarn start`.
+2. Run the iOS Simulator build with `yarn ios`.
+3. Android: `yarn android`.
+
+`yarn ios` builds for the iOS Simulator, which does not need an Apple provisioning profile.
+
+### Running on a physical iOS device
+
+1. Open `ios/Mathid.xcworkspace` in Xcode.
+2. Select the **Mathid** target, then **Signing & Capabilities**.
+3. Confirm **Automatically manage signing** is enabled.
+4. Choose your Apple Developer **Team**. The project currently lists team `34YN68LP5U`; replace it if that is not your team.
+5. Connect the device and run `yarn ios:device`, or press Run in Xcode.
+
+The bundle identifier is `tcm.app.mathid`. Automatic signing will create a development profile for that identifier once a team is selected.
 
 ## Help
 

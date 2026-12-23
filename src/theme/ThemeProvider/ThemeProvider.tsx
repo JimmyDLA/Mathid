@@ -6,6 +6,7 @@ import type {
 } from '@/theme/types/config';
 import type { ComponentTheme, Theme } from '@/theme/types/theme';
 
+import { DefaultTheme } from '@react-navigation/native';
 import {
   createContext,
   useCallback,
@@ -107,6 +108,7 @@ function ThemeProvider({ children = false, storage }: Props) {
     return {
       colors: fullConfig.navigationColors,
       dark: variant === 'dark',
+      fonts: DefaultTheme.fonts,
     };
   }, [variant, fullConfig.navigationColors]);
 

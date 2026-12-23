@@ -1,6 +1,8 @@
+import type { MMKV } from 'react-native-mmkv';
+
 import { fireEvent, render } from '@testing-library/react-native';
 import { Button, Text, View } from 'react-native';
-import { MMKV } from 'react-native-mmkv';
+import { createMMKV } from 'react-native-mmkv';
 
 import { ThemeProvider, useTheme } from '@/theme';
 
@@ -22,7 +24,7 @@ describe('ThemeProvider', () => {
   let storage: MMKV;
 
   beforeEach(() => {
-    storage = new MMKV();
+    storage = createMMKV();
   });
 
   it('initializes with the default theme when no theme is defined in storage', () => {

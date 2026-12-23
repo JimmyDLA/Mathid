@@ -1,17 +1,50 @@
+import type { PropsWithChildren } from 'react';
+
 import React, { createContext, useContext, useState } from 'react';
 
-const initialState = {
+export type OperatorMap = {
+  add: boolean;
+  sub: boolean;
+  mul: boolean;
+  div: boolean;
+};
+
+type AppState = {
+  name: string;
+  level: string;
+  operators: OperatorMap;
+  stars: number;
+};
+
+type AppContextValue = {
+  state: AppState;
+  updateName: (name: string) => void;
+  updateLevel: (level: string) => void;
+  updateOperators: (operators: OperatorMap) => void;
+  updateStars: (stars: number) => void;
+};
+
+const initialState: AppState = {
   name: '',
   level: '',
-  operators: [],
-  stars: 0
-}
+  operators: {
+    add: false,
+    sub: false,
+    mul: false,
+    div: false,
+  },
+  stars: 0,
+};
 
-// Create the Context
-const AppContext = createContext(initialState);
+const AppContext = createContext<AppContextValue>({
+  state: initialState,
+  updateName: () => undefined,
+  updateLevel: () => undefined,
+  updateOperators: () => undefined,
+  updateStars: () => undefined,
+});
 
-// Create a provider component
-export const AppProvider = ({ children }) => {
+export const AppProvider = ({ children }: PropsWithChildren) => {
   const [state, setState] = useState(initialState);
 
   const updateName = (name: string) => {
@@ -19,23 +52,24 @@ export const AppProvider = ({ children }) => {
   };
 
   const updateLevel = (level: string) => {
-    setState((prevState) => ({ ...prevState, level}))
+    setState((prevState) => ({ ...prevState, level }));
   };
 
-  const updateOperators = (operators: []) => {
-    setState((prevState) => ({ ...prevState, operators}))
-  }
+  const updateOperators = (operators: OperatorMap) => {
+    setState((prevState) => ({ ...prevState, operators }));
+  };
 
   const updateStars = (stars: number) => {
-    setState((prevState) => ({ ...prevState, stars }))
-  }
+    setState((prevState) => ({ ...prevState, stars }));
+  };
 
   return (
-    <AppContext.Provider value={{ state, updateName, updateLevel, updateOperators, updateStars}}>
+    <AppContext.Provider
+      value={{ state, updateName, updateLevel, updateOperators, updateStars }}
+    >
       {children}
     </AppContext.Provider>
   );
 };
 
-// Create a hook for easier access
 export const useAppContext = () => useContext(AppContext);

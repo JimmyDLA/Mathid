@@ -23,12 +23,11 @@ function SafeScreen({
   style,
   ...props
 }: Props) {
-  const { layout, navigationTheme, variant } = useTheme();
+  const { layout, variant } = useTheme();
 
   return (
     <SafeAreaView {...props} mode="padding" style={[layout.flex_1, style]}>
       <StatusBar
-        backgroundColor={navigationTheme.colors.background}
         barStyle={variant === 'dark' ? 'light-content' : 'dark-content'}
       />
       <ErrorBoundary onReset={onResetError}>

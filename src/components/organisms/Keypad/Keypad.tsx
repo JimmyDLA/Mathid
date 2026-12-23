@@ -1,8 +1,12 @@
-import { View } from 'react-native'
-import { Key } from '@/components/molecules'
+import { View } from 'react-native';
 
-export const Keypad = ({ onKeyPress }) => {
+import { Key } from '@/components/molecules';
 
+type Props = {
+  onKeyPress: (item: number | string) => void;
+};
+
+export const Keypad = ({ onKeyPress }: Props) => {
   return (
     <View style={styles.keypad}>
       <Key item={1} onKeyPress={onKeyPress} />
@@ -18,16 +22,16 @@ export const Keypad = ({ onKeyPress }) => {
       <Key item={0} onKeyPress={onKeyPress} />
       <Key item={'check'} onKeyPress={onKeyPress} />
     </View>
-  )
-}
+  );
+};
 
 const styles = {
   keypad: {
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
     gap: 35,
-    width: 350
-  }
-}
+    width: 350,
+  },
+};
