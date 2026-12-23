@@ -1,7 +1,8 @@
 export const STARS_PER_MINI_GAME = 10;
 export const STARS_PER_TROPHY = 10;
 export const MINI_GAME_LAUNCH_DELAY_MS = 1300;
-export const STAR_REWARD_COUNT_MS = 900;
+export const STAR_REWARD_COUNT_MS = 1200;
+export const STAR_REWARD_START_DELAY_MS = 380;
 
 export function trophiesForStars(stars: number) {
   return Math.floor(Math.max(0, stars) / STARS_PER_TROPHY);

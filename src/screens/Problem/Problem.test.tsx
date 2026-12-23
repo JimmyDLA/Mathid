@@ -3,7 +3,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import TestAppWrapper from '@/../__mocks__/TestAppWrapper';
 
 import { Problem } from './Problem';
-import { MINI_GAME_LAUNCH_DELAY_MS, STAR_REWARD_COUNT_MS } from './starRewards';
+import {
+  MINI_GAME_LAUNCH_DELAY_MS,
+  STAR_REWARD_COUNT_MS,
+  STAR_REWARD_START_DELAY_MS,
+} from './starRewards';
 
 jest.mock('@/helper', () => ({
   generateMathProblem: () => ({
@@ -30,9 +34,14 @@ const mockPractice = {
       }
     | undefined,
   mathStars: 0,
+  pendingMiniGameStars: undefined as number | undefined,
   stars: 0,
   trophies: 0,
 };
+
+const mockClearMiniGameReward = jest.fn(() => {
+  mockPractice.pendingMiniGameStars = undefined;
+});
 
 const mockUpdatePracticeSession = jest.fn(
   (next: Partial<typeof mockPractice>) => {
@@ -42,6 +51,7 @@ const mockUpdatePracticeSession = jest.fn(
 
 jest.mock('@/store/AppContext', () => ({
   useAppContext: () => ({
+    clearMiniGameReward: mockClearMiniGameReward,
     resetPracticeSession: jest.fn(),
     state: {
       level: 'veryEasy',
@@ -64,20 +74,25 @@ jest.mock('@/store/AppContext', () => ({
 }));
 
 const navigation = {
+  addListener: jest.fn(
+    (event: string, callback: (payload?: unknown) => void) => {
+      if (event === 'transitionEnd') {
+        callback({ data: { closing: false } });
+      }
+      return jest.fn();
+    },
+  ),
   goBack: jest.fn(),
   push: jest.fn(),
   setParams: jest.fn(),
 };
 
-const renderProblem = (params?: {
-  earnedStars?: number;
-  payoutNonce?: number;
-}) =>
+const renderProblem = () =>
   render(
     <TestAppWrapper>
       <Problem
         navigation={navigation as never}
-        route={{ key: 'problem', name: 'problem', params } as never}
+        route={{ key: 'problem', name: 'problem' } as never}
       />
     </TestAppWrapper>,
   );
@@ -93,14 +108,17 @@ const answerCorrectProblem = () => {
 describe('Problem screen', () => {
   beforeEach(() => {
     jest.useFakeTimers();
+    navigation.addListener.mockClear();
     navigation.goBack.mockClear();
     navigation.push.mockClear();
     navigation.setParams.mockClear();
+    mockClearMiniGameReward.mockClear();
     mockUpdatePracticeSession.mockClear();
     mockPractice.answer = '';
     mockPractice.lastMiniGameMathStars = 0;
     mockPractice.math = undefined;
     mockPractice.mathStars = 0;
+    mockPractice.pendingMiniGameStars = undefined;
     mockPractice.stars = 0;
     mockPractice.trophies = 0;
   });
@@ -171,20 +189,22 @@ describe('Problem screen', () => {
     const { rerender } = renderProblem();
     expect(screen.getByTestId('star-count').props.children).toBe(10);
 
+    mockPractice.pendingMiniGameStars = 5;
     rerender(
       <TestAppWrapper>
         <Problem
           navigation={navigation as never}
-          route={
-            {
-              key: 'problem',
-              name: 'problem',
-              params: { earnedStars: 5, payoutNonce: 42 },
-            } as never
-          }
+          route={{ key: 'problem', name: 'problem' } as never}
         />
       </TestAppWrapper>,
     );
+
+    expect(screen.queryByTestId('star-reward-celebration')).toBeNull();
+    expect(screen.getByTestId('star-count').props.children).toBe(10);
+
+    act(() => {
+      jest.advanceTimersByTime(STAR_REWARD_START_DELAY_MS);
+    });
 
     expect(screen.getByTestId('star-reward-banner').props.children).toEqual([
       '+',
@@ -212,20 +232,19 @@ describe('Problem screen', () => {
 
     const { rerender } = renderProblem();
 
+    mockPractice.pendingMiniGameStars = 0;
     rerender(
       <TestAppWrapper>
         <Problem
           navigation={navigation as never}
-          route={
-            {
-              key: 'problem',
-              name: 'problem',
-              params: { earnedStars: 0, payoutNonce: 7 },
-            } as never
-          }
+          route={{ key: 'problem', name: 'problem' } as never}
         />
       </TestAppWrapper>,
     );
+
+    act(() => {
+      jest.advanceTimersByTime(STAR_REWARD_START_DELAY_MS + 50);
+    });
 
     expect(screen.queryByTestId('star-reward-celebration')).toBeNull();
     expect(screen.getByTestId('star-count').props.children).toBe(10);

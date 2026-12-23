@@ -13,6 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Paths } from '@/navigation/paths';
 
 import TestAppWrapper from '@/../__mocks__/TestAppWrapper';
+import { AppProvider } from '@/store/AppContext';
 
 import { MiniGame } from './MiniGame';
 
@@ -31,10 +32,14 @@ function renderMiniGame(
 ) {
   return render(
     <SafeAreaProvider>
-      <MiniGame
-        navigation={navigation}
-        route={{ ...route, params } as RootScreenProps<Paths.MiniGame>['route']}
-      />
+      <AppProvider>
+        <MiniGame
+          navigation={navigation}
+          route={
+            { ...route, params } as RootScreenProps<Paths.MiniGame>['route']
+          }
+        />
+      </AppProvider>
     </SafeAreaProvider>,
     { wrapper: TestAppWrapper },
   );
@@ -175,11 +180,8 @@ describe('MiniGame screen', () => {
     expect(screen.getByText('Back to Math')).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('collect-stars-button'));
-    expect(navigation.navigate).toHaveBeenCalledWith(
-      'problem',
-      expect.objectContaining({ earnedStars: 0 }),
-    );
-    expect(navigation.goBack).not.toHaveBeenCalled();
+    expect(navigation.goBack).toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
     randomSpy.mockRestore();
   });
 });

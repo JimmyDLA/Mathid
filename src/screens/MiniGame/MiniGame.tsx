@@ -15,6 +15,8 @@ import { Paths } from '@/navigation/paths';
 
 import { Bubble } from '@/components/organisms';
 
+import { useAppContext } from '@/store/AppContext';
+
 import { GameBackground } from './components/GameBackground';
 import { GameHud } from './components/GameHud';
 import { GameOverlay } from './components/GameOverlay';
@@ -45,6 +47,7 @@ export const MiniGame = ({
   const insets = useSafeAreaInsets();
   const metrics = useMemo(() => getGameMetrics(width, height), [height, width]);
   const fromPractice = route.params?.source === 'practice';
+  const { queueMiniGameReward } = useAppContext();
 
   const [phase, setPhase] = useState<GamePhase>('start');
   const [target, setTarget] = useState(() => createTarget());
@@ -212,12 +215,14 @@ export const MiniGame = ({
     }
   };
 
+  const returnToPractice = (earnedStars: number) => {
+    queueMiniGameReward(earnedStars);
+    navigation.goBack();
+  };
+
   const handleExit = () => {
     if (fromPractice) {
-      navigation.navigate(Paths.Problem, {
-        earnedStars: 0,
-        payoutNonce: Date.now(),
-      });
+      returnToPractice(0);
       return;
     }
 
@@ -225,10 +230,7 @@ export const MiniGame = ({
   };
 
   const handleCollectStars = () => {
-    navigation.navigate(Paths.Problem, {
-      earnedStars: score,
-      payoutNonce: Date.now(),
-    });
+    returnToPractice(score);
   };
 
   return (

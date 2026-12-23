@@ -5,6 +5,7 @@ export const SPAWN_INTERVAL_MS = 780;
 export const MAX_ACTIVE_BUBBLES = 14;
 export const INITIAL_BUBBLE_COUNT = 5;
 export const TABLET_MIN_WIDTH = 768;
+export const TARGET_BUBBLE_CHANCE = 0.84;
 
 export const BUBBLE_PALETTES = [
   {

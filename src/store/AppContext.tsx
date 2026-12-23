@@ -15,6 +15,7 @@ export type PracticeSession = {
   lastMiniGameMathStars: number;
   math: MathProblem | undefined;
   mathStars: number;
+  pendingMiniGameStars: number | undefined;
   stars: number;
   trophies: number;
 };
@@ -28,6 +29,8 @@ type AppState = {
 };
 
 type AppContextValue = {
+  clearMiniGameReward: () => void;
+  queueMiniGameReward: (earnedStars: number) => void;
   resetPracticeSession: () => void;
   state: AppState;
   updateLevel: (level: string) => void;
@@ -42,6 +45,7 @@ export const emptyPracticeSession: PracticeSession = {
   lastMiniGameMathStars: 0,
   math: undefined,
   mathStars: 0,
+  pendingMiniGameStars: undefined,
   stars: 0,
   trophies: 0,
 };
@@ -60,6 +64,8 @@ const initialState: AppState = {
 };
 
 const AppContext = createContext<AppContextValue>({
+  clearMiniGameReward: () => undefined,
+  queueMiniGameReward: () => undefined,
   resetPracticeSession: () => undefined,
   state: initialState,
   updateLevel: () => undefined,
@@ -114,9 +120,31 @@ export const AppProvider = ({ children }: PropsWithChildren) => {
     }));
   }, []);
 
+  const queueMiniGameReward = useCallback((earnedStars: number) => {
+    setState((prevState) => ({
+      ...prevState,
+      practice: {
+        ...prevState.practice,
+        pendingMiniGameStars: Math.max(0, earnedStars),
+      },
+    }));
+  }, []);
+
+  const clearMiniGameReward = useCallback(() => {
+    setState((prevState) => ({
+      ...prevState,
+      practice: {
+        ...prevState.practice,
+        pendingMiniGameStars: undefined,
+      },
+    }));
+  }, []);
+
   return (
     <AppContext.Provider
       value={{
+        clearMiniGameReward,
+        queueMiniGameReward,
         resetPracticeSession,
         state,
         updateLevel,

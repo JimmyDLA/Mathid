@@ -34,6 +34,7 @@ import {
   applyBonusStars,
   MINI_GAME_LAUNCH_DELAY_MS,
   shouldLaunchMiniGame,
+  STAR_REWARD_START_DELAY_MS,
   trophiesForStars,
 } from './starRewards';
 
@@ -47,14 +48,12 @@ const displayOperator = (sign: string) => {
   return sign;
 };
 
-export const Problem = ({
-  navigation,
-  route,
-}: RootScreenProps<Paths.Problem>) => {
+export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
   const { height, width } = useWindowDimensions();
   const isTablet = width >= 768;
   const isCompact = !isTablet && height < 860;
   const {
+    clearMiniGameReward,
     state: { level, operators, practice },
     updatePracticeSession,
   } = useAppContext();
@@ -77,14 +76,17 @@ export const Problem = ({
   const [rewardStars, setRewardStars] = useState(0);
   const [rewardFromTotal, setRewardFromTotal] = useState(0);
   const [badgeTarget, setBadgeTarget] = useState({ x: width - 48, y: 56 });
+  const [screenReady, setScreenReady] = useState(false);
   const modalGifRef = useRef<LottieView>(null);
   const starRef = useRef<LottieView>(null);
   const trophyRef = useRef<LottieView>(null);
   const starBadgeRef = useRef<ComponentRef<typeof View>>(null);
   const starsRef = useRef(practice.stars);
   const lastMiniGameMathStars = useRef(practice.lastMiniGameMathStars);
-  const lastPayoutNonce = useRef<number | undefined>(undefined);
   const launchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const rewardStartTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
   const badgePulse = useSharedValue(1);
@@ -134,43 +136,89 @@ export const Problem = ({
   }, [answer, math, mathStars, persistSession, stars, trophies]);
 
   useEffect(() => {
-    const earnedStars = route.params?.earnedStars;
-    const payoutNonce = route.params?.payoutNonce;
-    if (payoutNonce === undefined || payoutNonce === lastPayoutNonce.current) {
-      return;
-    }
-
-    lastPayoutNonce.current = payoutNonce;
-    navigation.setParams({
-      earnedStars: undefined,
-      payoutNonce: undefined,
+    let focusFallback: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribeBlur = navigation.addListener('blur', () => {
+      if (focusFallback) {
+        clearTimeout(focusFallback);
+      }
+      setScreenReady(false);
     });
+    const unsubscribeFocus = navigation.addListener('focus', () => {
+      focusFallback = setTimeout(() => {
+        setScreenReady(true);
+      }, 420);
+    });
+    const unsubscribeTransition = navigation.addListener(
+      'transitionEnd',
+      (event) => {
+        if (!event.data.closing) {
+          if (focusFallback) {
+            clearTimeout(focusFallback);
+          }
+          setScreenReady(true);
+        }
+      },
+    );
 
-    if (!earnedStars || earnedStars <= 0) {
+    return () => {
+      if (focusFallback) {
+        clearTimeout(focusFallback);
+      }
+      unsubscribeBlur();
+      unsubscribeFocus();
+      unsubscribeTransition();
+    };
+  }, [navigation]);
+
+  useEffect(() => {
+    const earnedStars = practice.pendingMiniGameStars;
+    if (!screenReady || earnedStars === undefined) {
       return;
     }
 
-    const previousTotal = starsRef.current;
-    const nextStars = applyBonusStars(previousTotal, earnedStars);
-    const nextTrophies = trophiesForStars(nextStars);
-    setRewardFromTotal(previousTotal);
-    setRewardStars(earnedStars);
-    setStars(nextStars);
-    setTrophies(nextTrophies);
-    persistSession({ stars: nextStars, trophies: nextTrophies });
-    pulseStarBadge();
+    if (rewardStartTimer.current) {
+      clearTimeout(rewardStartTimer.current);
+    }
+
+    rewardStartTimer.current = setTimeout(() => {
+      clearMiniGameReward();
+
+      if (earnedStars <= 0) {
+        return;
+      }
+
+      const previousTotal = starsRef.current;
+      const nextStars = applyBonusStars(previousTotal, earnedStars);
+      const nextTrophies = trophiesForStars(nextStars);
+      setDisplayedStars(previousTotal);
+      setRewardFromTotal(previousTotal);
+      setRewardStars(earnedStars);
+      setStars(nextStars);
+      setTrophies(nextTrophies);
+      persistSession({ stars: nextStars, trophies: nextTrophies });
+      pulseStarBadge();
+    }, STAR_REWARD_START_DELAY_MS);
+
+    return () => {
+      if (rewardStartTimer.current) {
+        clearTimeout(rewardStartTimer.current);
+      }
+    };
   }, [
-    navigation,
+    clearMiniGameReward,
     persistSession,
+    practice.pendingMiniGameStars,
     pulseStarBadge,
-    route.params?.earnedStars,
-    route.params?.payoutNonce,
+    screenReady,
   ]);
 
   useEffect(() => {
     return () => {
       if (launchTimer.current) {
         clearTimeout(launchTimer.current);
+      }
+      if (rewardStartTimer.current) {
+        clearTimeout(rewardStartTimer.current);
       }
     };
   }, []);

@@ -5,6 +5,7 @@ import {
   MAX_BUBBLE_NUMBER,
   MIN_BUBBLE_NUMBER,
   TABLET_MIN_WIDTH,
+  TARGET_BUBBLE_CHANCE,
 } from './constants';
 
 export type GameMetrics = {
@@ -76,7 +77,7 @@ export function pickBubbleNumber({
     .slice(-4)
     .filter((value) => value === target).length;
 
-  if (recentTargets === 0 || random() < 0.28) {
+  if (recentTargets === 0 || random() < TARGET_BUBBLE_CHANCE) {
     return target;
   }
 
