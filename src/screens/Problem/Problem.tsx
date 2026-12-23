@@ -1,10 +1,17 @@
+import type { ComponentRef } from 'react';
 import type { MathOperator } from '@/helper';
 import type { RootScreenProps } from '@/navigation/types';
 import type { OperatorMap } from '@/store/AppContext';
 
 import LottieView from 'lottie-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, useWindowDimensions, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { colors } from '@/theme/color';
 import { roundedText } from '@/theme/playful';
@@ -22,6 +29,13 @@ import lottieCorrect from '../../../assets/lottie/lottie-correct.json';
 import lottieStar from '../../../assets/lottie/lottie-star.json';
 import lottieTrophy from '../../../assets/lottie/lottie-trophy.json';
 import lottieWrong from '../../../assets/lottie/lottie-wrong.json';
+import { StarRewardCelebration } from './StarRewardCelebration';
+import {
+  applyBonusStars,
+  MINI_GAME_LAUNCH_DELAY_MS,
+  shouldLaunchMiniGame,
+  trophiesForStars,
+} from './starRewards';
 
 const displayOperator = (sign: string) => {
   if (sign === 'x') {
@@ -33,38 +47,133 @@ const displayOperator = (sign: string) => {
   return sign;
 };
 
-export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
+export const Problem = ({
+  navigation,
+  route,
+}: RootScreenProps<Paths.Problem>) => {
   const { height, width } = useWindowDimensions();
   const isTablet = width >= 768;
   const isCompact = !isTablet && height < 860;
   const {
-    state: { level, operators },
+    state: { level, operators, practice },
+    updatePracticeSession,
   } = useAppContext();
   const operatorArr = (Object.keys(operators) as MathOperator[]).filter(
     (key) => operators[key as keyof OperatorMap],
   );
-  const [math, setMath] = useState(generateMathProblem(level, operatorArr));
-  const [stars, setStars] = useState(0);
-  const [trophies, setTrophies] = useState(0);
-  const [answer, setAnswer] = useState('');
+  const [math, setMath] = useState(
+    () => practice.math ?? generateMathProblem(level, operatorArr),
+  );
+  const [stars, setStars] = useState(practice.stars);
+  const [mathStars, setMathStars] = useState(practice.mathStars);
+  const [trophies, setTrophies] = useState(practice.trophies);
+  const [answer, setAnswer] = useState(practice.answer);
+  const [displayedStars, setDisplayedStars] = useState(practice.stars);
   const [showModal, setShowModal] = useState(false);
   const [correct, setCorrect] = useState(false);
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | undefined>();
   const [showStarBurst, setShowStarBurst] = useState(false);
   const [showTrophyBurst, setShowTrophyBurst] = useState(false);
+  const [rewardStars, setRewardStars] = useState(0);
+  const [rewardFromTotal, setRewardFromTotal] = useState(0);
+  const [badgeTarget, setBadgeTarget] = useState({ x: width - 48, y: 56 });
   const modalGifRef = useRef<LottieView>(null);
   const starRef = useRef<LottieView>(null);
   const trophyRef = useRef<LottieView>(null);
+  const starBadgeRef = useRef<ComponentRef<typeof View>>(null);
+  const starsRef = useRef(practice.stars);
+  const lastMiniGameMathStars = useRef(practice.lastMiniGameMathStars);
+  const lastPayoutNonce = useRef<number | undefined>(undefined);
+  const launchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const badgePulse = useSharedValue(1);
   const cardWidth = Math.min(
     width - (isTablet ? 120 : 40),
     isTablet ? 520 : 360,
   );
 
+  const persistSession = useCallback(
+    (next: {
+      answer?: string;
+      lastMiniGameMathStars?: number;
+      math?: typeof math;
+      mathStars?: number;
+      stars?: number;
+      trophies?: number;
+    }) => {
+      updatePracticeSession(next);
+    },
+    [updatePracticeSession],
+  );
+
+  const pulseStarBadge = useCallback(() => {
+    badgePulse.value = withSequence(
+      withTiming(1.18, { duration: 120 }),
+      withTiming(1, { duration: 160 }),
+    );
+  }, [badgePulse]);
+
+  const badgeStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: badgePulse.value }],
+  }));
+
   useEffect(() => {
-    if (trophies > 0 && trophies % 10 === 0) {
-      navigation.push(Paths.MiniGame);
+    starsRef.current = stars;
+  }, [stars]);
+
+  useEffect(() => {
+    persistSession({
+      answer,
+      lastMiniGameMathStars: lastMiniGameMathStars.current,
+      math,
+      mathStars,
+      stars,
+      trophies,
+    });
+  }, [answer, math, mathStars, persistSession, stars, trophies]);
+
+  useEffect(() => {
+    const earnedStars = route.params?.earnedStars;
+    const payoutNonce = route.params?.payoutNonce;
+    if (payoutNonce === undefined || payoutNonce === lastPayoutNonce.current) {
+      return;
     }
-  }, [navigation, trophies]);
+
+    lastPayoutNonce.current = payoutNonce;
+    navigation.setParams({
+      earnedStars: undefined,
+      payoutNonce: undefined,
+    });
+
+    if (!earnedStars || earnedStars <= 0) {
+      return;
+    }
+
+    const previousTotal = starsRef.current;
+    const nextStars = applyBonusStars(previousTotal, earnedStars);
+    const nextTrophies = trophiesForStars(nextStars);
+    setRewardFromTotal(previousTotal);
+    setRewardStars(earnedStars);
+    setStars(nextStars);
+    setTrophies(nextTrophies);
+    persistSession({ stars: nextStars, trophies: nextTrophies });
+    pulseStarBadge();
+  }, [
+    navigation,
+    persistSession,
+    pulseStarBadge,
+    route.params?.earnedStars,
+    route.params?.payoutNonce,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (launchTimer.current) {
+        clearTimeout(launchTimer.current);
+      }
+    };
+  }, []);
 
   const handleNewMathProblem = () =>
     setMath(generateMathProblem(level, operatorArr));
@@ -92,16 +201,31 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
         starRef.current?.play();
         setTimeout(() => {
           const totalStars = stars + 1;
+          const nextMathStars = mathStars + 1;
+          const totalTrophies = trophiesForStars(totalStars);
           setStars(totalStars);
+          setDisplayedStars(totalStars);
+          setMathStars(nextMathStars);
           setShowStarBurst(false);
-          if (totalStars % 10 === 0) {
-            const totalTrophies = totalStars / 10;
+          if (totalTrophies > trophies) {
             setTrophies(totalTrophies);
             setShowTrophyBurst(true);
             trophyRef.current?.play();
             setTimeout(() => {
               setShowTrophyBurst(false);
             }, 1200);
+          }
+          if (
+            shouldLaunchMiniGame({
+              lastLaunchedMathStars: lastMiniGameMathStars.current,
+              mathStars: nextMathStars,
+            })
+          ) {
+            lastMiniGameMathStars.current = nextMathStars;
+            persistSession({ lastMiniGameMathStars: nextMathStars });
+            launchTimer.current = setTimeout(() => {
+              navigation.push(Paths.MiniGame, { source: 'practice' });
+            }, MINI_GAME_LAUNCH_DELAY_MS);
           }
         }, 800);
       }, 1800);
@@ -226,57 +350,75 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
             </View>
 
             <View
-              style={{
-                backgroundColor: colors.starLip,
-                borderRadius: 22,
-                paddingBottom: 4,
+              onLayout={() => {
+                starBadgeRef.current?.measureInWindow(
+                  (x, y, badgeWidth, badgeHeight) => {
+                    setBadgeTarget({
+                      x: x + badgeWidth / 2,
+                      y: y + badgeHeight / 2,
+                    });
+                  },
+                );
               }}
+              ref={starBadgeRef}
             >
-              <View
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: colors.starFace,
-                  borderRadius: 22,
-                  flexDirection: 'row',
-                  gap: 6,
-                  minWidth: isTablet ? 92 : 78,
-                  paddingHorizontal: 12,
-                  paddingVertical: 8,
-                }}
+              <Animated.View
+                style={[
+                  {
+                    backgroundColor: colors.starLip,
+                    borderRadius: 22,
+                    paddingBottom: 4,
+                  },
+                  badgeStyle,
+                ]}
+                testID="star-badge"
               >
-                <StarIcon
-                  color={colors.starText}
-                  filled
-                  size={isTablet ? 24 : 20}
-                />
-                <Text
-                  style={[
-                    roundedText,
-                    {
-                      color: colors.starText,
-                      fontSize: isTablet ? 24 : 20,
-                      fontWeight: '800',
-                    },
-                  ]}
-                  testID="star-count"
-                >
-                  {stars}
-                </Text>
-                <LottieView
-                  autoPlay={false}
-                  loop={false}
-                  ref={starRef}
-                  source={lottieStar}
+                <View
                   style={{
-                    height: 42,
-                    opacity: showStarBurst ? 1 : 0,
-                    position: 'absolute',
-                    right: 18,
-                    top: -8,
-                    width: 42,
+                    alignItems: 'center',
+                    backgroundColor: colors.starFace,
+                    borderRadius: 22,
+                    flexDirection: 'row',
+                    gap: 6,
+                    minWidth: isTablet ? 92 : 78,
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
                   }}
-                />
-              </View>
+                >
+                  <StarIcon
+                    color={colors.starText}
+                    filled
+                    size={isTablet ? 24 : 20}
+                  />
+                  <Text
+                    style={[
+                      roundedText,
+                      {
+                        color: colors.starText,
+                        fontSize: isTablet ? 24 : 20,
+                        fontWeight: '800',
+                      },
+                    ]}
+                    testID="star-count"
+                  >
+                    {displayedStars}
+                  </Text>
+                  <LottieView
+                    autoPlay={false}
+                    loop={false}
+                    ref={starRef}
+                    source={lottieStar}
+                    style={{
+                      height: 42,
+                      opacity: showStarBurst ? 1 : 0,
+                      position: 'absolute',
+                      right: 18,
+                      top: -8,
+                      width: 42,
+                    }}
+                  />
+                </View>
+              </Animated.View>
             </View>
           </View>
         </View>
@@ -420,6 +562,22 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
           />
         </View>
       )}
+
+      {rewardStars > 0 ? (
+        <StarRewardCelebration
+          earnedStars={rewardStars}
+          fromTotal={rewardFromTotal}
+          onCount={(value) => {
+            setDisplayedStars(value);
+          }}
+          onDone={() => {
+            setDisplayedStars(stars);
+            setRewardStars(0);
+          }}
+          targetX={badgeTarget.x}
+          targetY={badgeTarget.y}
+        />
+      ) : null}
     </SafeScreen>
   );
 };

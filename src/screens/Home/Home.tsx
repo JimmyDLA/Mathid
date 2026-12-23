@@ -39,7 +39,8 @@ export const Home = ({ navigation }: RootScreenProps<Paths.Home>) => {
     mul: false,
     div: false,
   });
-  const { updateLevel, updateOperators } = useAppContext();
+  const { resetPracticeSession, updateLevel, updateOperators } =
+    useAppContext();
   const levelRows = isTablet ? LEVEL_ROWS_TABLET : LEVEL_ROWS_PHONE;
   const contentWidth = Math.min(
     width - (isTablet ? 80 : 32),
@@ -69,6 +70,7 @@ export const Home = ({ navigation }: RootScreenProps<Paths.Home>) => {
   };
 
   const handleStart = () => {
+    resetPracticeSession();
     updateLevel(levelSelect);
     updateOperators(operatorSelect);
     navigation.push(Paths.Problem);

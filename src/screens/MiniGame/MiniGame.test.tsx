@@ -18,6 +18,7 @@ import { MiniGame } from './MiniGame';
 
 const navigation = {
   goBack: jest.fn(),
+  navigate: jest.fn(),
 } as unknown as RootScreenProps<Paths.MiniGame>['navigation'];
 
 const route = {
@@ -25,10 +26,15 @@ const route = {
   name: Paths.MiniGame,
 } as RootScreenProps<Paths.MiniGame>['route'];
 
-function renderMiniGame() {
+function renderMiniGame(
+  params?: RootScreenProps<Paths.MiniGame>['route']['params'],
+) {
   return render(
     <SafeAreaProvider>
-      <MiniGame navigation={navigation} route={route} />
+      <MiniGame
+        navigation={navigation}
+        route={{ ...route, params } as RootScreenProps<Paths.MiniGame>['route']}
+      />
     </SafeAreaProvider>,
     { wrapper: TestAppWrapper },
   );
@@ -38,6 +44,7 @@ describe('MiniGame screen', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     navigation.goBack = jest.fn();
+    navigation.navigate = jest.fn();
   });
 
   afterEach(() => {
@@ -133,6 +140,46 @@ describe('MiniGame screen', () => {
       within(screen.getByTestId('hud-target')).getByText('0'),
     ).toBeTruthy();
 
+    randomSpy.mockRestore();
+  });
+
+  test('returns home from a standalone Mini Game round', () => {
+    renderMiniGame();
+
+    fireEvent.press(screen.getByTestId('play-button'));
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+    });
+
+    expect(screen.getByText('Back to Menu')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('exit-button'));
+    expect(navigation.goBack).toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+  });
+
+  test('returns to Math Practice with earned stars after a reward round', () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.85);
+    renderMiniGame({ source: 'practice' });
+
+    fireEvent.press(screen.getByTestId('play-button'));
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+    });
+
+    expect(screen.getByTestId('overlay-gameOver')).toBeTruthy();
+    expect(
+      screen.getByText('You earned 0 stars by popping the target 9.'),
+    ).toBeTruthy();
+    expect(screen.getByTestId('earned-stars').props.children).toBe('0 ★');
+    expect(screen.getByText('Collect Stars')).toBeTruthy();
+    expect(screen.getByText('Back to Math')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('collect-stars-button'));
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      'problem',
+      expect.objectContaining({ earnedStars: 0 }),
+    );
+    expect(navigation.goBack).not.toHaveBeenCalled();
     randomSpy.mockRestore();
   });
 });

@@ -37,10 +37,14 @@ import {
   scorePopupLabel,
 } from './gameLogic';
 
-export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
+export const MiniGame = ({
+  navigation,
+  route,
+}: RootScreenProps<Paths.MiniGame>) => {
   const { height, width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const metrics = useMemo(() => getGameMetrics(width, height), [height, width]);
+  const fromPractice = route.params?.source === 'practice';
 
   const [phase, setPhase] = useState<GamePhase>('start');
   const [target, setTarget] = useState(() => createTarget());
@@ -209,7 +213,22 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
   };
 
   const handleExit = () => {
+    if (fromPractice) {
+      navigation.navigate(Paths.Problem, {
+        earnedStars: 0,
+        payoutNonce: Date.now(),
+      });
+      return;
+    }
+
     navigation.goBack();
+  };
+
+  const handleCollectStars = () => {
+    navigation.navigate(Paths.Problem, {
+      earnedStars: score,
+      payoutNonce: Date.now(),
+    });
   };
 
   return (
@@ -280,7 +299,9 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
       ))}
 
       <GameOverlay
+        fromPractice={fromPractice}
         isPad={metrics.isPad}
+        onCollect={handleCollectStars}
         onExit={handleExit}
         onPlay={handlePlay}
         onResume={() => {

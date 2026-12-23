@@ -3,7 +3,9 @@ import type { GamePhase } from '../types';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 type Props = {
+  fromPractice?: boolean;
   isPad: boolean;
+  onCollect?: () => void;
   onExit: () => void;
   onPlay: () => void;
   onResume: () => void;
@@ -13,7 +15,9 @@ type Props = {
 };
 
 export function GameOverlay({
+  fromPractice = false,
   isPad,
+  onCollect = undefined,
   onExit,
   onPlay,
   onResume,
@@ -31,12 +35,17 @@ export function GameOverlay({
       : phase === 'paused'
         ? 'Paused'
         : 'Round Complete!';
+  const starLabel = score === 1 ? 'star' : 'stars';
   const subtitle =
     phase === 'start'
       ? `Pop every bubble that matches ${target}.`
       : phase === 'paused'
         ? 'The bubbles and timer are waiting for you.'
-        : `You scored ${score} by popping the target ${target}.`;
+        : fromPractice
+          ? `You earned ${score} ${starLabel} by popping the target ${target}.`
+          : `You scored ${score} by popping the target ${target}.`;
+  const collectStars = fromPractice && phase === 'gameOver';
+  const exitLabel = fromPractice ? 'Back to Math' : 'Back to Menu';
 
   return (
     <View style={styles.backdrop} testID={`overlay-${phase}`}>
@@ -53,8 +62,11 @@ export function GameOverlay({
           {subtitle}
         </Text>
         {phase === 'gameOver' ? (
-          <Text style={[styles.score, { fontSize: isPad ? 56 : 42 }]}>
-            {score}
+          <Text
+            style={[styles.score, { fontSize: isPad ? 56 : 42 }]}
+            testID="earned-stars"
+          >
+            {fromPractice ? `${score} ★` : score}
           </Text>
         ) : null}
 
@@ -65,6 +77,14 @@ export function GameOverlay({
             testID="resume-button"
           >
             <Text style={styles.primaryLabel}>Keep Playing</Text>
+          </Pressable>
+        ) : collectStars ? (
+          <Pressable
+            onPress={onCollect}
+            style={styles.primaryButton}
+            testID="collect-stars-button"
+          >
+            <Text style={styles.primaryLabel}>Collect Stars</Text>
           </Pressable>
         ) : (
           <Pressable
@@ -78,12 +98,22 @@ export function GameOverlay({
           </Pressable>
         )}
 
+        {collectStars ? (
+          <Pressable
+            onPress={onPlay}
+            style={styles.secondaryButton}
+            testID="play-button"
+          >
+            <Text style={styles.secondaryLabel}>Play Again</Text>
+          </Pressable>
+        ) : null}
+
         <Pressable
           onPress={onExit}
           style={styles.secondaryButton}
           testID="exit-button"
         >
-          <Text style={styles.secondaryLabel}>Back to Menu</Text>
+          <Text style={styles.secondaryLabel}>{exitLabel}</Text>
         </Pressable>
       </View>
     </View>

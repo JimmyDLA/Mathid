@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import TestAppWrapper from '@/../__mocks__/TestAppWrapper';
 
 import { Problem } from './Problem';
+import { MINI_GAME_LAUNCH_DELAY_MS, STAR_REWARD_COUNT_MS } from './starRewards';
 
 jest.mock('@/helper', () => ({
   generateMathProblem: () => ({
@@ -15,8 +16,33 @@ jest.mock('@/helper', () => ({
   }),
 }));
 
+const mockPractice = {
+  answer: '',
+  lastMiniGameMathStars: 0,
+  math: undefined as
+    | {
+        answer: number;
+        level: string;
+        num1: number;
+        num2: number;
+        operatorSign: string;
+        problem: string;
+      }
+    | undefined,
+  mathStars: 0,
+  stars: 0,
+  trophies: 0,
+};
+
+const mockUpdatePracticeSession = jest.fn(
+  (next: Partial<typeof mockPractice>) => {
+    Object.assign(mockPractice, next);
+  },
+);
+
 jest.mock('@/store/AppContext', () => ({
   useAppContext: () => ({
+    resetPracticeSession: jest.fn(),
     state: {
       level: 'veryEasy',
       name: '',
@@ -26,11 +52,13 @@ jest.mock('@/store/AppContext', () => ({
         mul: true,
         sub: false,
       },
-      stars: 0,
+      practice: mockPractice,
+      stars: mockPractice.stars,
     },
     updateLevel: jest.fn(),
     updateName: jest.fn(),
     updateOperators: jest.fn(),
+    updatePracticeSession: mockUpdatePracticeSession,
     updateStars: jest.fn(),
   }),
 }));
@@ -38,22 +66,47 @@ jest.mock('@/store/AppContext', () => ({
 const navigation = {
   goBack: jest.fn(),
   push: jest.fn(),
+  setParams: jest.fn(),
 };
 
-const renderProblem = () =>
+const renderProblem = (params?: {
+  earnedStars?: number;
+  payoutNonce?: number;
+}) =>
   render(
     <TestAppWrapper>
       <Problem
         navigation={navigation as never}
-        route={{ key: 'problem', name: 'problem' } as never}
+        route={{ key: 'problem', name: 'problem', params } as never}
       />
     </TestAppWrapper>,
   );
 
+const answerCorrectProblem = () => {
+  fireEvent.press(screen.getByLabelText('8'));
+  fireEvent.press(screen.getByLabelText('Submit'));
+  act(() => {
+    jest.advanceTimersByTime(2600);
+  });
+};
+
 describe('Problem screen', () => {
   beforeEach(() => {
+    jest.useFakeTimers();
     navigation.goBack.mockClear();
     navigation.push.mockClear();
+    navigation.setParams.mockClear();
+    mockUpdatePracticeSession.mockClear();
+    mockPractice.answer = '';
+    mockPractice.lastMiniGameMathStars = 0;
+    mockPractice.math = undefined;
+    mockPractice.mathStars = 0;
+    mockPractice.stars = 0;
+    mockPractice.trophies = 0;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   test('renders the equation card, keypad, and score badges', () => {
@@ -83,5 +136,123 @@ describe('Problem screen', () => {
 
     fireEvent.press(screen.getByLabelText('Back'));
     expect(navigation.goBack).toHaveBeenCalled();
+  });
+
+  test('launches Bubble Pop after 10 math stars', () => {
+    renderProblem();
+
+    for (let index = 0; index < 9; index += 1) {
+      answerCorrectProblem();
+    }
+
+    expect(screen.getByTestId('star-count').props.children).toBe(9);
+    expect(navigation.push).not.toHaveBeenCalled();
+
+    answerCorrectProblem();
+    expect(screen.getByTestId('star-count').props.children).toBe(10);
+    expect(screen.getByTestId('trophy-count').props.children).toBe(1);
+    expect(navigation.push).not.toHaveBeenCalled();
+
+    act(() => {
+      jest.advanceTimersByTime(MINI_GAME_LAUNCH_DELAY_MS);
+    });
+
+    expect(navigation.push).toHaveBeenCalledWith('miniGame', {
+      source: 'practice',
+    });
+  });
+
+  test('does not relaunch Bubble Pop when bonus stars are added', () => {
+    mockPractice.stars = 10;
+    mockPractice.mathStars = 10;
+    mockPractice.trophies = 1;
+    mockPractice.lastMiniGameMathStars = 10;
+
+    const { rerender } = renderProblem();
+    expect(screen.getByTestId('star-count').props.children).toBe(10);
+
+    rerender(
+      <TestAppWrapper>
+        <Problem
+          navigation={navigation as never}
+          route={
+            {
+              key: 'problem',
+              name: 'problem',
+              params: { earnedStars: 5, payoutNonce: 42 },
+            } as never
+          }
+        />
+      </TestAppWrapper>,
+    );
+
+    expect(screen.getByTestId('star-reward-banner').props.children).toEqual([
+      '+',
+      5,
+      ' ★',
+    ]);
+
+    act(() => {
+      jest.advanceTimersByTime(STAR_REWARD_COUNT_MS + 50);
+    });
+
+    expect(screen.getByTestId('star-count').props.children).toBe(15);
+    expect(navigation.push).not.toHaveBeenCalled();
+
+    act(() => {
+      jest.advanceTimersByTime(MINI_GAME_LAUNCH_DELAY_MS + 2000);
+    });
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  test('returns cleanly without a celebration when no stars were earned', () => {
+    mockPractice.stars = 10;
+    mockPractice.mathStars = 10;
+    mockPractice.lastMiniGameMathStars = 10;
+
+    const { rerender } = renderProblem();
+
+    rerender(
+      <TestAppWrapper>
+        <Problem
+          navigation={navigation as never}
+          route={
+            {
+              key: 'problem',
+              name: 'problem',
+              params: { earnedStars: 0, payoutNonce: 7 },
+            } as never
+          }
+        />
+      </TestAppWrapper>,
+    );
+
+    expect(screen.queryByTestId('star-reward-celebration')).toBeNull();
+    expect(screen.getByTestId('star-count').props.children).toBe(10);
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  test('restores the math session after leaving for Bubble Pop', () => {
+    mockPractice.answer = '8';
+    mockPractice.math = {
+      answer: 8,
+      level: 'veryEasy',
+      num1: 2,
+      num2: 4,
+      operatorSign: 'x',
+      problem: '2 x 4',
+    };
+    mockPractice.mathStars = 10;
+    mockPractice.stars = 10;
+    mockPractice.trophies = 1;
+    mockPractice.lastMiniGameMathStars = 10;
+
+    renderProblem();
+
+    expect(screen.getByTestId('star-count').props.children).toBe(10);
+    expect(screen.getByTestId('trophy-count').props.children).toBe(1);
+    expect(screen.getByTestId('answer-text').props.children).toBe('8');
+    expect(screen.getByTestId('problem-num1').props.children).toBe(2);
+    expect(screen.getByTestId('problem-operator').props.children).toBe('×');
   });
 });

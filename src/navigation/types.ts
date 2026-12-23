@@ -1,12 +1,23 @@
 import type { StackScreenProps } from '@react-navigation/stack';
 import type { Paths } from '@/navigation/paths';
 
+export type MiniGameSource = 'home' | 'practice';
+
 export type RootStackParamList = {
   [Paths.Example]: undefined;
   [Paths.Startup]: undefined;
   [Paths.Home]: undefined;
-  [Paths.Problem]: undefined;
-  [Paths.MiniGame]: undefined;
+  [Paths.Problem]:
+    | {
+        earnedStars?: number;
+        payoutNonce?: number;
+      }
+    | undefined;
+  [Paths.MiniGame]:
+    | {
+        source?: MiniGameSource;
+      }
+    | undefined;
 };
 
 export type RootScreenProps<
