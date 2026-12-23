@@ -15,7 +15,8 @@ describe('mini-game logic', () => {
     expect(isTabletLayout(820, 1180)).toBe(true);
     expect(isTabletLayout(1024, 1366)).toBe(true);
     expect(getGameMetrics(820, 1180).isPad).toBe(true);
-    expect(getGameMetrics(820, 1180).bubbleSize).toBeGreaterThanOrEqual(112);
+    expect(getGameMetrics(820, 1180).bubbleSize).toBeGreaterThanOrEqual(124);
+    expect(getGameMetrics(1024, 1366).bubbleSize).toBeGreaterThanOrEqual(148);
     expect(getGameMetrics(390, 844).isPad).toBe(false);
   });
 
@@ -28,7 +29,7 @@ describe('mini-game logic', () => {
     expect(
       pickBubbleNumber({
         random: () => 0.9,
-        recentNumbers: [1, 2, 3],
+        recentNumbers: [1, 2, 3, 4],
         target: 9,
       }),
     ).toBe(9);
@@ -44,9 +45,7 @@ describe('mini-game logic', () => {
 
     expect(left).toBeGreaterThanOrEqual(16);
     expect(
-      [40, 200, 360].every(
-        (occupied) => Math.abs(occupied - left) >= 120 * 0.78,
-      ),
+      [40, 200, 360].every((occupied) => Math.abs(occupied - left) >= 138),
     ).toBe(true);
   });
 

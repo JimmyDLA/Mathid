@@ -1,8 +1,9 @@
 export const ROUND_SECONDS = 30;
 export const MIN_BUBBLE_NUMBER = 0;
 export const MAX_BUBBLE_NUMBER = 10;
-export const SPAWN_INTERVAL_MS = 900;
-export const MAX_ACTIVE_BUBBLES = 12;
+export const SPAWN_INTERVAL_MS = 780;
+export const MAX_ACTIVE_BUBBLES = 14;
+export const INITIAL_BUBBLE_COUNT = 5;
 export const TABLET_MIN_WIDTH = 768;
 
 export const BUBBLE_PALETTES = [

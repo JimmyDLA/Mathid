@@ -20,6 +20,7 @@ import { GameHud } from './components/GameHud';
 import { GameOverlay } from './components/GameOverlay';
 import { PopBurst } from './components/PopBurst';
 import {
+  INITIAL_BUBBLE_COUNT,
   MAX_ACTIVE_BUBBLES,
   ROUND_SECONDS,
   SPAWN_INTERVAL_MS,
@@ -49,6 +50,7 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
   const [timeLeft, setTimeLeft] = useState(ROUND_SECONDS);
   const [bursts, setBursts] = useState<PopBurstItem[]>([]);
   const [wobbleTokens, setWobbleTokens] = useState<Record<string, number>>({});
+  const [playfieldHeight, setPlayfieldHeight] = useState(height);
 
   const recentNumbers = useRef<number[]>([]);
   const recentLefts = useRef<number[]>([]);
@@ -62,7 +64,7 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
   streakRef.current = streak;
   targetRef.current = target;
 
-  const travelDistance = height + metrics.bubbleSize + 24;
+  const travelDistance = playfieldHeight + metrics.bubbleSize + 24;
   const playing = phase === 'playing';
 
   const resetRound = useCallback(() => {
@@ -71,6 +73,7 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
     recentLefts.current = [];
     streakRef.current = 0;
     setTarget(nextTarget);
+    bubblesRef.current = [];
     setBubbles([]);
     setScore(0);
     setStreak(0);
@@ -81,35 +84,31 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
   }, []);
 
   const spawnBubble = useCallback(() => {
-    setBubbles((current) => {
-      if (current.length >= MAX_ACTIVE_BUBBLES) {
-        return current;
-      }
+    if (bubblesRef.current.length >= MAX_ACTIVE_BUBBLES) {
+      return;
+    }
 
-      const number = pickBubbleNumber({
-        recentNumbers: recentNumbers.current,
-        target: targetRef.current,
-      });
-      const left = pickSpawnLeft({
-        bubbleSize: metrics.bubbleSize,
-        occupiedLefts: recentLefts.current,
-        width,
-      });
-
-      recentNumbers.current = [...recentNumbers.current, number].slice(-6);
-      recentLefts.current = [...recentLefts.current, left].slice(-4);
-
-      return [
-        ...current,
-        {
-          id: generateId(6),
-          left,
-          number,
-          palette: pickPalette(),
-          speed: 8000 + Math.random() * 3500,
-        },
-      ];
+    const number = pickBubbleNumber({
+      recentNumbers: recentNumbers.current,
+      target: targetRef.current,
     });
+    const left = pickSpawnLeft({
+      bubbleSize: metrics.bubbleSize,
+      occupiedLefts: recentLefts.current,
+      width,
+    });
+    const nextBubble = {
+      id: generateId(6),
+      left,
+      number,
+      palette: pickPalette(),
+      speed: 8000 + Math.random() * 3500,
+    };
+
+    recentNumbers.current = [...recentNumbers.current, number].slice(-6);
+    recentLefts.current = [...recentLefts.current, left].slice(-5);
+    bubblesRef.current = [...bubblesRef.current, nextBubble];
+    setBubbles(bubblesRef.current);
   }, [metrics.bubbleSize, width]);
 
   useEffect(() => {
@@ -117,7 +116,9 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
       return;
     }
 
-    spawnBubble();
+    for (let index = 0; index < INITIAL_BUBBLE_COUNT; index += 1) {
+      spawnBubble();
+    }
     const spawnTimer = setInterval(spawnBubble, SPAWN_INTERVAL_MS);
     const countdownTimer = setInterval(() => {
       setTimeLeft((current) => (current <= 1 ? 0 : current - 1));
@@ -132,12 +133,16 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
   useEffect(() => {
     if (playing && timeLeft === 0) {
       setPhase('gameOver');
+      bubblesRef.current = [];
       setBubbles([]);
     }
   }, [playing, timeLeft]);
 
   const handleFloatAway = useCallback((id: string) => {
-    setBubbles((current) => current.filter((bubble) => bubble.id !== id));
+    bubblesRef.current = bubblesRef.current.filter(
+      (bubble) => bubble.id !== id,
+    );
+    setBubbles(bubblesRef.current);
   }, []);
 
   const handleBubblePress = useCallback(
@@ -166,7 +171,8 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
       Vibration.vibrate(12);
       const updatedStreak = nextStreak(streakRef.current, true);
       streakRef.current = updatedStreak;
-      setBubbles((current) => current.filter((item) => item.id !== id));
+      bubblesRef.current = bubblesRef.current.filter((item) => item.id !== id);
+      setBubbles(bubblesRef.current);
       setScore((current) => current + 1);
       setStreak(updatedStreak);
       setBursts((existing) => [
@@ -224,22 +230,30 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
         />
       </View>
 
-      {bubbles.map((bubble) => (
-        <Bubble
-          id={bubble.id}
-          key={bubble.id}
-          left={bubble.left}
-          number={bubble.number}
-          onFloatAway={handleFloatAway}
-          onPress={handleBubblePress}
-          palette={bubble.palette}
-          paused={phase !== 'playing'}
-          size={metrics.bubbleSize}
-          speed={bubble.speed}
-          travelDistance={travelDistance}
-          wobbleToken={wobbleTokens[bubble.id] ?? 0}
-        />
-      ))}
+      <View
+        collapsable={false}
+        onLayout={(event) => {
+          setPlayfieldHeight(event.nativeEvent.layout.height);
+        }}
+        style={styles.playfield}
+      >
+        {bubbles.map((bubble) => (
+          <Bubble
+            id={bubble.id}
+            key={bubble.id}
+            left={bubble.left}
+            number={bubble.number}
+            onFloatAway={handleFloatAway}
+            onPress={handleBubblePress}
+            palette={bubble.palette}
+            paused={phase !== 'playing'}
+            size={metrics.bubbleSize}
+            speed={bubble.speed}
+            travelDistance={travelDistance}
+            wobbleToken={wobbleTokens[bubble.id] ?? 0}
+          />
+        ))}
+      </View>
 
       {bursts.map((burst) => (
         <PopBurst
@@ -277,6 +291,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   hudWrap: {
-    zIndex: 10,
+    zIndex: 20,
+  },
+  playfield: {
+    flex: 1,
+    overflow: 'hidden',
+    zIndex: 1,
   },
 });

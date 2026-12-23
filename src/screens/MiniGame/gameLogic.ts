@@ -27,7 +27,7 @@ export function getGameMetrics(width: number, height: number): GameMetrics {
 
   if (isPad) {
     return {
-      bubbleSize: Math.round(Math.min(136, Math.max(112, width * 0.145))),
+      bubbleSize: Math.round(Math.min(156, Math.max(124, width * 0.15))),
       cardGap: 16,
       hudCardHeight: 112,
       hudPadding: 28,
@@ -73,10 +73,10 @@ export function pickBubbleNumber({
   target: number;
 }) {
   const recentTargets = recentNumbers
-    .slice(-3)
+    .slice(-4)
     .filter((value) => value === target).length;
 
-  if (recentTargets === 0 || random() < 0.4) {
+  if (recentTargets === 0 || random() < 0.28) {
     return target;
   }
 
@@ -101,36 +101,24 @@ export function pickSpawnLeft({
   width: number;
 }) {
   const edge = Math.max(16, Math.round(width * 0.03));
-  const minLeft = edge;
-  const maxLeft = Math.max(minLeft, width - bubbleSize - edge);
-  const minGap = bubbleSize * 0.78;
-  const span = Math.max(1, maxLeft - minLeft);
-
-  for (let attempt = 0; attempt < 14; attempt += 1) {
-    const candidate = minLeft + random() * span;
-    const overlaps = occupiedLefts.some(
-      (left) => Math.abs(left - candidate) < minGap,
-    );
-    if (!overlaps) {
-      return candidate;
-    }
-  }
-
-  let bestLeft = minLeft;
-  let bestDistance = -1;
-  const slots = 8;
-  for (let slot = 0; slot <= slots; slot += 1) {
-    const candidate = minLeft + (span * slot) / slots;
-    const nearest = occupiedLefts.reduce((closest, left) => {
-      return Math.min(closest, Math.abs(left - candidate));
-    }, Number.POSITIVE_INFINITY);
-    if (nearest > bestDistance) {
-      bestDistance = nearest;
-      bestLeft = candidate;
-    }
-  }
-
-  return bestLeft;
+  const minGap = bubbleSize + 18;
+  const stride = minGap;
+  const usable = Math.max(bubbleSize, width - edge * 2);
+  const laneCount = Math.max(1, Math.floor(usable / stride));
+  const lanes = Array.from({ length: laneCount }, (_, index) => {
+    const laneLeft = edge + index * stride;
+    const maxLeft = Math.max(edge, width - bubbleSize - edge);
+    return Math.min(laneLeft, maxLeft);
+  });
+  const freeLanes = lanes.filter((lane) =>
+    occupiedLefts.every((left) => Math.abs(left - lane) >= minGap),
+  );
+  const choices = freeLanes.length > 0 ? freeLanes : lanes;
+  const index = Math.min(
+    choices.length - 1,
+    Math.floor(random() * choices.length),
+  );
+  return choices[index] ?? edge;
 }
 
 export function nextStreak(currentStreak: number, matched: boolean) {

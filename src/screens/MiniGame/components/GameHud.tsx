@@ -144,7 +144,7 @@ export function GameHud({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: 'rgba(255,255,255,0.96)',
     borderColor: 'rgba(255,255,255,0.95)',
     borderRadius: 28,
     borderWidth: 1,

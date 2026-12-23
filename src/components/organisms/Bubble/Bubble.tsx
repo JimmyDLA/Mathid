@@ -119,9 +119,9 @@ export const Bubble = ({
         <Svg height={size} width={size}>
           <Defs>
             <RadialGradient cx="34%" cy="30%" id={gradientId} r="72%">
-              <Stop offset="0%" stopColor={palette.inner} stopOpacity="0.98" />
-              <Stop offset="52%" stopColor={palette.mid} stopOpacity="0.88" />
-              <Stop offset="100%" stopColor={palette.rim} stopOpacity="0.78" />
+              <Stop offset="0%" stopColor={palette.inner} stopOpacity="0.78" />
+              <Stop offset="52%" stopColor={palette.mid} stopOpacity="0.7" />
+              <Stop offset="100%" stopColor={palette.rim} stopOpacity="0.62" />
             </RadialGradient>
             <RadialGradient cx="32%" cy="26%" id={shineId} r="38%">
               <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
@@ -138,10 +138,19 @@ export const Bubble = ({
             cx={radius}
             cy={radius}
             fill="none"
-            opacity={0.7}
-            r={radius - 6}
+            opacity={0.9}
+            r={radius - 3}
+            stroke="#FFFFFF"
+            strokeWidth={3}
+          />
+          <Circle
+            cx={radius}
+            cy={radius}
+            fill="none"
+            opacity={0.75}
+            r={radius - 8}
             stroke={palette.glow}
-            strokeWidth={4}
+            strokeWidth={5}
           />
           <Ellipse
             cx={radius * 0.68}
