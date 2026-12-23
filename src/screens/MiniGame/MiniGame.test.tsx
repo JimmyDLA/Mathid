@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -41,6 +42,7 @@ describe('MiniGame screen', () => {
 
   afterEach(() => {
     cleanup();
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
 
@@ -88,5 +90,49 @@ describe('MiniGame screen', () => {
     fireEvent.press(screen.getByTestId('exit-button'));
 
     expect(navigation.goBack).toHaveBeenCalled();
+  });
+
+  test('keeps the start-screen target when Play is pressed', () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValueOnce(0.85);
+    renderMiniGame();
+
+    expect(screen.getByText('Pop every bubble that matches 9.')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('hud-target')).getByText('9'),
+    ).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('play-button'));
+
+    expect(screen.queryByTestId('overlay-start')).toBeNull();
+    expect(
+      within(screen.getByTestId('hud-target')).getByText('9'),
+    ).toBeTruthy();
+
+    randomSpy.mockRestore();
+  });
+
+  test('picks a fresh target when Play Again starts a new round', () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.85);
+    renderMiniGame();
+
+    fireEvent.press(screen.getByTestId('play-button'));
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+    });
+
+    expect(screen.getByTestId('overlay-gameOver')).toBeTruthy();
+    expect(
+      screen.getByText('You scored 0 by popping the target 9.'),
+    ).toBeTruthy();
+
+    randomSpy.mockReturnValue(0.05);
+    fireEvent.press(screen.getByTestId('play-button'));
+
+    expect(screen.queryByTestId('overlay-gameOver')).toBeNull();
+    expect(
+      within(screen.getByTestId('hud-target')).getByText('0'),
+    ).toBeTruthy();
+
+    randomSpy.mockRestore();
   });
 });

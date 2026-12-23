@@ -67,11 +67,11 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
   const travelDistance = playfieldHeight + metrics.bubbleSize + 24;
   const playing = phase === 'playing';
 
-  const resetRound = useCallback(() => {
-    const nextTarget = createTarget();
+  const beginRound = useCallback((nextTarget: number) => {
     recentNumbers.current = [];
     recentLefts.current = [];
     streakRef.current = 0;
+    targetRef.current = nextTarget;
     setTarget(nextTarget);
     bubblesRef.current = [];
     setBubbles([]);
@@ -82,6 +82,15 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
     setWobbleTokens({});
     setPhase('playing');
   }, []);
+
+  const handlePlay = useCallback(() => {
+    if (phaseRef.current === 'start') {
+      beginRound(targetRef.current);
+      return;
+    }
+
+    beginRound(createTarget());
+  }, [beginRound]);
 
   const spawnBubble = useCallback(() => {
     if (bubblesRef.current.length >= MAX_ACTIVE_BUBBLES) {
@@ -273,7 +282,7 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
       <GameOverlay
         isPad={metrics.isPad}
         onExit={handleExit}
-        onPlay={resetRound}
+        onPlay={handlePlay}
         onResume={() => {
           setPhase('playing');
         }}
