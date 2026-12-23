@@ -11,6 +11,6 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
   testMatch: ['**/*.test.ts?(x)', '**/*.test.js?(x)'],
   transformIgnorePatterns: [
-    'node_modules/(?!(jest-)?react-native|@react-native|@react-native-community|@react-navigation|ky|react-native-mmkv|react-native-nitro-modules|nitro-core|react-native-worklets|react-native-reanimated|lottie-react-native)',
+    'node_modules/(?!(jest-)?react-native|@react-native|@react-native-community|@react-navigation|ky|react-native-mmkv|react-native-nitro-modules|nitro-core|react-native-worklets|react-native-reanimated|react-native-svg|lottie-react-native)',
   ],
 };

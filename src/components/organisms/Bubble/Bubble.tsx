@@ -1,93 +1,206 @@
-import LottieView from 'lottie-react-native';
-import React, { FC, useEffect, useRef, useState } from 'react';
-import { Pressable, Text } from 'react-native';
+import type { BubblePalette } from '@/screens/MiniGame/constants';
+
+import { useEffect } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  RadialGradient,
+  Stop,
+} from 'react-native-svg';
 
-import lottiePop from '../../../../assets/lottie/lottie-pop.json';
-
-interface BubbleProps {
-  key: string;
-  number: number;
+type BubbleProps = {
   id: string;
-  onPop: (id: string, num: number, isPopped?: boolean) => void;
-  speed: number;
   left: number;
-}
-export const Bubble: FC<BubbleProps> = ({ id, number, onPop, speed, left }) => {
-  const [isPopped, setIsPopped] = useState(false);
-  const lottieRef = useRef<LottieView>(null);
-  const translateY = useSharedValue(100);
+  number: number;
+  onFloatAway: (id: string) => void;
+  onPress: (id: string, pageX: number, pageY: number) => void;
+  palette: BubblePalette;
+  paused: boolean;
+  size: number;
+  speed: number;
+  travelDistance: number;
+  wobbleToken: number;
+};
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-    left,
-  }));
+export const Bubble = ({
+  id,
+  left,
+  number,
+  onFloatAway,
+  onPress,
+  palette,
+  paused,
+  size,
+  speed,
+  travelDistance,
+  wobbleToken,
+}: BubbleProps) => {
+  const progress = useSharedValue(0);
+  const wobble = useSharedValue(0);
+  const pressScale = useSharedValue(1);
 
   useEffect(() => {
-    if (isPopped && lottieRef.current) {
-      lottieRef.current.play();
-      // Call onPop after animation completes (you can adjust this duration)
-      setTimeout(() => onPop(id, number, true), 750);
+    if (paused) {
+      cancelAnimation(progress);
+      return;
     }
-  }, [id, isPopped, number, onPop]);
 
-  useEffect(() => {
-    translateY.value = withTiming(
-      -1200,
-      { duration: speed, easing: Easing.linear },
+    const remaining = Math.max(0.001, 1 - progress.value);
+    progress.value = withTiming(
+      1,
+      { duration: speed * remaining, easing: Easing.linear },
       (finished) => {
         if (finished) {
-          runOnJS(onPop)(id, number); // safely call JS from worklet
+          runOnJS(onFloatAway)(id);
         }
       },
     );
-  }, [id, number, onPop, speed, translateY]);
+  }, [id, onFloatAway, paused, progress, speed]);
 
-  const handleOnPop = () => {
-    setIsPopped(true);
-  };
+  useEffect(() => {
+    if (wobbleToken === 0) {
+      return;
+    }
+
+    wobble.value = withSequence(
+      withTiming(-10, { duration: 60 }),
+      withTiming(10, { duration: 70 }),
+      withTiming(-7, { duration: 70 }),
+      withTiming(6, { duration: 70 }),
+      withTiming(0, { duration: 70 }),
+    );
+    pressScale.value = withSequence(
+      withTiming(0.94, { duration: 80 }),
+      withTiming(1, { duration: 120 }),
+    );
+  }, [pressScale, wobble, wobbleToken]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: -progress.value * travelDistance },
+      { translateX: wobble.value },
+      { scale: pressScale.value },
+    ],
+  }));
+
+  const gradientId = `bubble-fill-${id}`;
+  const shineId = `bubble-shine-${id}`;
+  const radius = size / 2;
 
   return (
     <Animated.View
-      style={[animatedStyle, { position: 'absolute', bottom: -100 }]}
+      style={[
+        styles.wrap,
+        { bottom: -size, height: size, left, width: size },
+        animatedStyle,
+      ]}
     >
-      {/* Bubble View */}
       <Pressable
-        onPress={handleOnPop}
-        disabled={isPopped}
-        style={{
-          position: 'absolute',
-          width: 120,
-          height: 120,
-          borderRadius: 60,
-          backgroundColor: 'rgba(86, 227, 237, 0.4)',
-          justifyContent: 'center',
-          alignItems: 'center',
-          opacity: isPopped ? 0 : 1,
+        accessibilityLabel={`Bubble ${number}`}
+        accessibilityRole="button"
+        disabled={paused}
+        onPress={(event) => {
+          onPress(id, event.nativeEvent.pageX, event.nativeEvent.pageY);
         }}
+        style={styles.pressable}
+        testID={`bubble-${id}`}
       >
-        <Text style={{ fontSize: 40, color: 'white' }}>{number}</Text>
+        <Svg height={size} width={size}>
+          <Defs>
+            <RadialGradient cx="34%" cy="30%" id={gradientId} r="72%">
+              <Stop offset="0%" stopColor={palette.inner} stopOpacity="0.98" />
+              <Stop offset="52%" stopColor={palette.mid} stopOpacity="0.88" />
+              <Stop offset="100%" stopColor={palette.rim} stopOpacity="0.78" />
+            </RadialGradient>
+            <RadialGradient cx="32%" cy="26%" id={shineId} r="38%">
+              <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+              <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Circle
+            cx={radius}
+            cy={radius}
+            fill={`url(#${gradientId})`}
+            r={radius - 2}
+          />
+          <Circle
+            cx={radius}
+            cy={radius}
+            fill="none"
+            opacity={0.7}
+            r={radius - 6}
+            stroke={palette.glow}
+            strokeWidth={4}
+          />
+          <Ellipse
+            cx={radius * 0.68}
+            cy={radius * 0.58}
+            fill={`url(#${shineId})`}
+            rx={radius * 0.34}
+            ry={radius * 0.2}
+          />
+          <Ellipse
+            cx={radius * 0.62}
+            cy={radius * 0.5}
+            fill="#FFFFFF"
+            opacity={0.88}
+            rx={radius * 0.18}
+            ry={radius * 0.1}
+          />
+          <Circle
+            cx={radius * 1.38}
+            cy={radius * 1.32}
+            fill="#FFFFFF"
+            opacity={0.4}
+            r={radius * 0.08}
+          />
+        </Svg>
+        <View pointerEvents="none" style={styles.numberWrap}>
+          <Text
+            style={[
+              styles.number,
+              {
+                fontSize: number >= 10 ? size * 0.38 : size * 0.46,
+              },
+            ]}
+          >
+            {number}
+          </Text>
+        </View>
       </Pressable>
-
-      {/* Lottie Animation */}
-      <LottieView
-        ref={lottieRef}
-        source={lottiePop}
-        loop={false}
-        autoPlay={false}
-        style={{
-          width: 400,
-          height: 200,
-          marginLeft: -150,
-          opacity: isPopped ? 1 : 0,
-        }}
-      />
     </Animated.View>
   );
 };
+
+const styles = StyleSheet.create({
+  number: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    textShadowColor: 'rgba(40, 70, 110, 0.35)',
+    textShadowOffset: { height: 2, width: 0 },
+    textShadowRadius: 4,
+  },
+  numberWrap: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressable: {
+    height: '100%',
+    width: '100%',
+  },
+  wrap: {
+    position: 'absolute',
+  },
+});

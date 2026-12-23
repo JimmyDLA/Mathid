@@ -1,109 +1,272 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Dimensions, StyleSheet, Text, View } from 'react-native';
+import type { BubbleItem, GamePhase, PopBurstItem } from './types';
+import type { RootScreenProps } from '@/navigation/types';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  StatusBar,
+  StyleSheet,
+  useWindowDimensions,
+  Vibration,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Paths } from '@/navigation/paths';
 
 import { Bubble } from '@/components/organisms';
 
-const { width } = Dimensions.get('window');
+import { GameBackground } from './components/GameBackground';
+import { GameHud } from './components/GameHud';
+import { GameOverlay } from './components/GameOverlay';
+import { PopBurst } from './components/PopBurst';
+import {
+  MAX_ACTIVE_BUBBLES,
+  ROUND_SECONDS,
+  SPAWN_INTERVAL_MS,
+} from './constants';
+import {
+  createTarget,
+  generateId,
+  getGameMetrics,
+  getTimerTone,
+  nextStreak,
+  pickBubbleNumber,
+  pickPalette,
+  pickSpawnLeft,
+  scorePopupLabel,
+} from './gameLogic';
 
-type BubbleItem = {
-  id: string;
-  left: number;
-  number: number;
-  speed: number;
-};
+export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
+  const { height, width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const metrics = useMemo(() => getGameMetrics(width, height), [height, width]);
 
-function generateID(length = 8) {
-  return Math.random()
-    .toString(36)
-    .slice(2, length + 2);
-}
-
-export const MiniGame = () => {
-  const [target] = useState(Math.floor(Math.random() * 11));
+  const [phase, setPhase] = useState<GamePhase>('start');
+  const [target, setTarget] = useState(() => createTarget());
   const [bubbles, setBubbles] = useState<BubbleItem[]>([]);
   const [score, setScore] = useState(0);
-  const [time, setTime] = useState(5);
-  const intervalSpawn = useRef<ReturnType<typeof setInterval> | null>(null);
-  const intervalCountdown = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [streak, setStreak] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(ROUND_SECONDS);
+  const [bursts, setBursts] = useState<PopBurstItem[]>([]);
+  const [wobbleTokens, setWobbleTokens] = useState<Record<string, number>>({});
+
+  const recentNumbers = useRef<number[]>([]);
+  const recentLefts = useRef<number[]>([]);
   const bubblesRef = useRef(bubbles);
+  const phaseRef = useRef(phase);
+  const streakRef = useRef(streak);
+  const targetRef = useRef(target);
 
-  useEffect(() => {
-    bubblesRef.current = bubbles;
-  }, [bubbles]);
+  bubblesRef.current = bubbles;
+  phaseRef.current = phase;
+  streakRef.current = streak;
+  targetRef.current = target;
 
-  const spawnBubble = useCallback(() => {
-    const newBubble = {
-      id: generateID(5),
-      number: Math.floor(Math.random() * 11),
-      speed: Math.random() * 3000 + 7000,
-      left: Math.random() * (width - 60),
-    };
+  const travelDistance = height + metrics.bubbleSize + 24;
+  const playing = phase === 'playing';
 
-    const targetBubble = {
-      id: generateID(5),
-      number: target,
-      speed: Math.random() * 3000 + 7000,
-      left: Math.random() * (width - 60),
-    };
-
-    setBubbles((prev) => [...prev, newBubble, targetBubble]);
-  }, [target]);
-
-  const countdown = useCallback(() => {
-    setTime((prev) => {
-      if (prev <= 0) {
-        if (intervalCountdown.current) {
-          clearInterval(intervalCountdown.current);
-          intervalCountdown.current = null;
-        }
-        return prev;
-      }
-      return prev - 1;
-    });
+  const resetRound = useCallback(() => {
+    const nextTarget = createTarget();
+    recentNumbers.current = [];
+    recentLefts.current = [];
+    streakRef.current = 0;
+    setTarget(nextTarget);
+    setBubbles([]);
+    setScore(0);
+    setStreak(0);
+    setTimeLeft(ROUND_SECONDS);
+    setBursts([]);
+    setWobbleTokens({});
+    setPhase('playing');
   }, []);
 
-  useEffect(() => {
-    intervalSpawn.current = setInterval(spawnBubble, 1000);
-    intervalCountdown.current = setInterval(countdown, 1000);
-    return () => {
-      if (intervalSpawn.current) {
-        clearInterval(intervalSpawn.current);
+  const spawnBubble = useCallback(() => {
+    setBubbles((current) => {
+      if (current.length >= MAX_ACTIVE_BUBBLES) {
+        return current;
       }
-      if (intervalCountdown.current) {
-        clearInterval(intervalCountdown.current);
-      }
-    };
-  }, [countdown, spawnBubble]);
 
-  const handlePop = (
-    bubbleId: string,
-    bubbleNumber: number,
-    isPopped = false,
-  ) => {
-    if (bubbleNumber === target && isPopped) {
-      setScore((prev) => prev + 1);
+      const number = pickBubbleNumber({
+        recentNumbers: recentNumbers.current,
+        target: targetRef.current,
+      });
+      const left = pickSpawnLeft({
+        bubbleSize: metrics.bubbleSize,
+        occupiedLefts: recentLefts.current,
+        width,
+      });
+
+      recentNumbers.current = [...recentNumbers.current, number].slice(-6);
+      recentLefts.current = [...recentLefts.current, left].slice(-4);
+
+      return [
+        ...current,
+        {
+          id: generateId(6),
+          left,
+          number,
+          palette: pickPalette(),
+          speed: 8000 + Math.random() * 3500,
+        },
+      ];
+    });
+  }, [metrics.bubbleSize, width]);
+
+  useEffect(() => {
+    if (!playing) {
+      return;
     }
-    setBubbles((prev) => prev.filter((bubble) => bubble.id !== bubbleId));
+
+    spawnBubble();
+    const spawnTimer = setInterval(spawnBubble, SPAWN_INTERVAL_MS);
+    const countdownTimer = setInterval(() => {
+      setTimeLeft((current) => (current <= 1 ? 0 : current - 1));
+    }, 1000);
+
+    return () => {
+      clearInterval(spawnTimer);
+      clearInterval(countdownTimer);
+    };
+  }, [playing, spawnBubble]);
+
+  useEffect(() => {
+    if (playing && timeLeft === 0) {
+      setPhase('gameOver');
+      setBubbles([]);
+    }
+  }, [playing, timeLeft]);
+
+  const handleFloatAway = useCallback((id: string) => {
+    setBubbles((current) => current.filter((bubble) => bubble.id !== id));
+  }, []);
+
+  const handleBubblePress = useCallback(
+    (id: string, pageX: number, pageY: number) => {
+      if (phaseRef.current !== 'playing') {
+        return;
+      }
+
+      const bubble = bubblesRef.current.find((item) => item.id === id);
+      if (!bubble) {
+        return;
+      }
+
+      if (bubble.number !== targetRef.current) {
+        Vibration.vibrate(18);
+        const resetStreak = nextStreak(streakRef.current, false);
+        streakRef.current = resetStreak;
+        setStreak(resetStreak);
+        setWobbleTokens((current) => ({
+          ...current,
+          [id]: (current[id] ?? 0) + 1,
+        }));
+        return;
+      }
+
+      Vibration.vibrate(12);
+      const updatedStreak = nextStreak(streakRef.current, true);
+      streakRef.current = updatedStreak;
+      setBubbles((current) => current.filter((item) => item.id !== id));
+      setScore((current) => current + 1);
+      setStreak(updatedStreak);
+      setBursts((existing) => [
+        ...existing,
+        {
+          color: bubble.palette.mid,
+          id: `${id}-burst`,
+          label: scorePopupLabel(updatedStreak),
+          x: pageX,
+          y: pageY,
+        },
+      ]);
+    },
+    [],
+  );
+
+  const handlePausePress = () => {
+    if (phase === 'playing') {
+      setPhase('paused');
+      return;
+    }
+    if (phase === 'paused') {
+      setPhase('playing');
+    }
+  };
+
+  const handleExit = () => {
+    navigation.goBack();
   };
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.targetText}>🎯 Target: {target}</Text>
-        <Text style={styles.targetText}>Timer: {time}</Text>
-        <Text style={styles.scoreText}>Score: {score}</Text>
+      <StatusBar barStyle="dark-content" />
+      <GameBackground />
+
+      <View
+        style={[
+          styles.hudWrap,
+          {
+            paddingHorizontal: metrics.hudPadding,
+            paddingTop: insets.top + (metrics.isPad ? 16 : 8),
+          },
+        ]}
+      >
+        <GameHud
+          metrics={metrics}
+          onPausePress={handlePausePress}
+          paused={phase === 'paused'}
+          remainingSeconds={timeLeft}
+          score={score}
+          streak={streak}
+          target={target}
+          timerTone={getTimerTone(timeLeft, ROUND_SECONDS)}
+          totalSeconds={ROUND_SECONDS}
+        />
       </View>
 
       {bubbles.map((bubble) => (
         <Bubble
-          key={bubble.id}
           id={bubble.id}
-          number={bubble.number}
-          speed={bubble.speed}
-          onPop={handlePop}
+          key={bubble.id}
           left={bubble.left}
+          number={bubble.number}
+          onFloatAway={handleFloatAway}
+          onPress={handleBubblePress}
+          palette={bubble.palette}
+          paused={phase !== 'playing'}
+          size={metrics.bubbleSize}
+          speed={bubble.speed}
+          travelDistance={travelDistance}
+          wobbleToken={wobbleTokens[bubble.id] ?? 0}
         />
       ))}
+
+      {bursts.map((burst) => (
+        <PopBurst
+          color={burst.color}
+          key={burst.id}
+          label={burst.label}
+          onDone={() => {
+            setBursts((current) =>
+              current.filter((item) => item.id !== burst.id),
+            );
+          }}
+          x={burst.x}
+          y={burst.y}
+        />
+      ))}
+
+      <GameOverlay
+        isPad={metrics.isPad}
+        onExit={handleExit}
+        onPlay={resetRound}
+        onResume={() => {
+          setPhase('playing');
+        }}
+        phase={phase}
+        score={score}
+        target={target}
+      />
     </View>
   );
 };
@@ -111,20 +274,9 @@ export const MiniGame = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: 'rgba(253, 121, 255, 1)',
+    overflow: 'hidden',
   },
-  header: {
-    padding: 20,
-    paddingTop: 40,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: 'white',
-    zIndex: 1,
-  },
-  targetText: {
-    fontSize: 24,
-  },
-  scoreText: {
-    fontSize: 24,
+  hudWrap: {
+    zIndex: 10,
   },
 });
