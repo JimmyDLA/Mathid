@@ -7,10 +7,11 @@ type Props = {
 };
 
 export const Keypad = ({ onKeyPress }: Props) => {
-  const { width } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const isTablet = width >= 768;
-  const keySize = isTablet ? 108 : 82;
-  const gap = isTablet ? 22 : 16;
+  const isCompact = !isTablet && height < 860;
+  const keySize = isTablet ? 108 : isCompact ? 70 : 78;
+  const gap = isTablet ? 22 : isCompact ? 12 : 14;
 
   return (
     <View

@@ -34,8 +34,9 @@ const displayOperator = (sign: string) => {
 };
 
 export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
-  const { width } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const isTablet = width >= 768;
+  const isCompact = !isTablet && height < 860;
   const {
     state: { level, operators },
   } = useAppContext();
@@ -49,6 +50,8 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
   const [showModal, setShowModal] = useState(false);
   const [correct, setCorrect] = useState(false);
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | undefined>();
+  const [showStarBurst, setShowStarBurst] = useState(false);
+  const [showTrophyBurst, setShowTrophyBurst] = useState(false);
   const modalGifRef = useRef<LottieView>(null);
   const starRef = useRef<LottieView>(null);
   const trophyRef = useRef<LottieView>(null);
@@ -85,14 +88,20 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
         modalGifRef.current?.play();
       }, 1);
       setTimeout(() => {
+        setShowStarBurst(true);
         starRef.current?.play();
         setTimeout(() => {
           const totalStars = stars + 1;
           setStars(totalStars);
+          setShowStarBurst(false);
           if (totalStars % 10 === 0) {
             const totalTrophies = totalStars / 10;
             setTrophies(totalTrophies);
+            setShowTrophyBurst(true);
             trophyRef.current?.play();
+            setTimeout(() => {
+              setShowTrophyBurst(false);
+            }, 1200);
           }
         }, 800);
       }, 1800);
@@ -128,7 +137,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
         style={{
           alignItems: 'center',
           flex: 1,
-          paddingBottom: isTablet ? 28 : 16,
+          paddingBottom: isTablet ? 28 : 10,
           paddingHorizontal: isTablet ? 32 : 16,
           paddingTop: isTablet ? 12 : 4,
         }}
@@ -138,7 +147,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
             alignItems: 'center',
             flexDirection: 'row',
             justifyContent: 'space-between',
-            marginBottom: isTablet ? 24 : 16,
+            marginBottom: isTablet ? 24 : 12,
             width: '100%',
           }}
         >
@@ -206,6 +215,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                   source={lottieTrophy}
                   style={{
                     height: 42,
+                    opacity: showTrophyBurst ? 1 : 0,
                     position: 'absolute',
                     right: 18,
                     top: -8,
@@ -259,6 +269,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                   source={lottieStar}
                   style={{
                     height: 42,
+                    opacity: showStarBurst ? 1 : 0,
                     position: 'absolute',
                     right: 18,
                     top: -8,
@@ -274,7 +285,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
           style={{
             backgroundColor: colors.cardLip,
             borderRadius: 32,
-            marginBottom: isTablet ? 28 : 20,
+            marginBottom: isTablet ? 28 : 14,
             paddingBottom: 6,
             width: cardWidth,
           }}
@@ -290,9 +301,9 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                     : colors.cardBorder,
               borderRadius: 32,
               borderWidth: 2,
-              paddingBottom: isTablet ? 24 : 18,
+              paddingBottom: isTablet ? 24 : isCompact ? 14 : 18,
               paddingHorizontal: isTablet ? 28 : 22,
-              paddingTop: isTablet ? 22 : 16,
+              paddingTop: isTablet ? 22 : isCompact ? 12 : 16,
             }}
           >
             <Text
@@ -300,7 +311,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                 roundedText,
                 {
                   color: colors.easy,
-                  fontSize: isTablet ? 108 : 84,
+                  fontSize: isTablet ? 108 : isCompact ? 68 : 80,
                   fontWeight: '800',
                   textAlign: 'center',
                 },
@@ -314,7 +325,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                 roundedText,
                 {
                   color: colors.hard,
-                  fontSize: isTablet ? 72 : 56,
+                  fontSize: isTablet ? 72 : isCompact ? 44 : 52,
                   fontWeight: '800',
                   marginTop: isTablet ? -8 : -6,
                   paddingLeft: isTablet ? 28 : 18,
@@ -329,7 +340,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                 roundedText,
                 {
                   color: colors.medium,
-                  fontSize: isTablet ? 108 : 84,
+                  fontSize: isTablet ? 108 : isCompact ? 68 : 80,
                   fontWeight: '800',
                   marginTop: isTablet ? -12 : -10,
                   textAlign: 'center',
@@ -381,6 +392,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
           </View>
         </View>
 
+        <View style={{ flex: 1 }} />
         <Keypad onKeyPress={handleKeyPress} />
       </View>
 

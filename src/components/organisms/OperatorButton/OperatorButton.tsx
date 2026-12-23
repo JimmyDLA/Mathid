@@ -51,7 +51,7 @@ export const OperatorButton = ({
   const config = OPERATORS[operator];
   const faceColor = isSelected ? config.color : colors.white;
   const symbolColor = isSelected ? colors.white : config.color;
-  const lipColor = isSelected ? config.lip : colors.whiteLip;
+  const lipColor = isSelected ? config.lip : config.color;
 
   return (
     <TactilePressable

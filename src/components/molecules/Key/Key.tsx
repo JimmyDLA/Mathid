@@ -15,9 +15,10 @@ type Props = {
 };
 
 export const Key = ({ item, onKeyPress }: Props) => {
-  const { width } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const isTablet = width >= 768;
-  const size = isTablet ? 108 : 82;
+  const isCompact = !isTablet && height < 860;
+  const size = isTablet ? 108 : isCompact ? 70 : 78;
   const isDelete = item === 'del';
   const isCheck = item === 'check';
   const faceColor = isDelete
@@ -56,16 +57,22 @@ export const Key = ({ item, onKeyPress }: Props) => {
       testID={`key-${item}`}
     >
       {isDelete ? (
-        <BackspaceIcon color={colors.peachIcon} size={isTablet ? 36 : 30} />
+        <BackspaceIcon
+          color={colors.peachIcon}
+          size={isTablet ? 36 : isCompact ? 26 : 30}
+        />
       ) : isCheck ? (
-        <CheckIcon color={colors.white} size={isTablet ? 38 : 32} />
+        <CheckIcon
+          color={colors.white}
+          size={isTablet ? 38 : isCompact ? 28 : 32}
+        />
       ) : (
         <Text
           style={[
             roundedText,
             {
               color: colors.keyText,
-              fontSize: isTablet ? 40 : 32,
+              fontSize: isTablet ? 40 : isCompact ? 28 : 32,
               fontWeight: '800',
             },
           ]}
