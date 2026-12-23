@@ -4,10 +4,10 @@ const op = {
   mul: (a, b) => a * b,
   div: (a, b) => a / b,
   ope: {
-    add: "+",
-    sub: "-",
-    mul: "x",
-    div: "÷",
+    add: '+',
+    sub: '-',
+    mul: 'x',
+    div: '÷',
   },
 };
 
@@ -27,35 +27,34 @@ export const generateMathProblem = (level, operations) => {
 
   // Set max value based on difficulty level
   switch (level) {
-    case "veryEasy":
+    case 'veryEasy':
       maxValue = 5;
       break;
-    case "easy":
+    case 'easy':
       maxValue = 10;
       break;
-    case "medium":
+    case 'medium':
       maxValue = 25;
       break;
-    case "hard":
+    case 'hard':
       maxValue = 50;
       break;
-    case "veryHard":
+    case 'veryHard':
       maxValue = 100;
       break;
     default:
-      throw new Error("Invalid level");
+      throw new Error('Invalid level');
   }
 
-
   // keep running loop until we return proper math problem
-  while(true) {
+  while (true) {
     // Generate two random numbers within the range
     const num1 = Math.floor(Math.random() * (maxValue + 1));
     const num2 = Math.floor(Math.random() * (maxValue + 1));
-  
+
     // Calculate the answer
     const answer = op[operator](num1, num2);
-  
+
     // Check if the answer is a positive
     if (answer >= 0) {
       if (operator === 'div') {
@@ -84,4 +83,4 @@ export const generateMathProblem = (level, operations) => {
       }
     }
   }
-}
+};

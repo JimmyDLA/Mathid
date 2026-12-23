@@ -1,19 +1,25 @@
-import React, { useEffect, useState, useRef, FC } from 'react';
-import { Text, View, Pressable } from 'react-native';
-import LottieView from "lottie-react-native";
-import Animated, { useAnimatedStyle, withTiming, useSharedValue, runOnJS, Easing } from 'react-native-reanimated';
-import lottiePop from '../../../../assets/lottie/lottie-pop.json'
+import LottieView from 'lottie-react-native';
+import React, { FC, useEffect, useRef, useState } from 'react';
+import { Pressable, Text } from 'react-native';
+import Animated, {
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+
+import lottiePop from '../../../../assets/lottie/lottie-pop.json';
 
 interface BubbleProps {
-  key: string
-  number: number
-  id: string
-  onPop: (id: string, num: number, isPopped?: boolean) => void
-  speed: number
-  left: number
+  key: string;
+  number: number;
+  id: string;
+  onPop: (id: string, num: number, isPopped?: boolean) => void;
+  speed: number;
+  left: number;
 }
 export const Bubble: FC<BubbleProps> = ({ id, number, onPop, speed, left }) => {
-
   const [isPopped, setIsPopped] = useState(false);
   const lottieRef = useRef<LottieView>(null);
   const translateY = useSharedValue(100);
@@ -29,11 +35,11 @@ export const Bubble: FC<BubbleProps> = ({ id, number, onPop, speed, left }) => {
       // Call onPop after animation completes (you can adjust this duration)
       setTimeout(() => onPop(id, number, true), 750);
     }
-  }, [isPopped]);
+  }, [id, isPopped, number, onPop]);
 
   useEffect(() => {
     translateY.value = withTiming(
-      -1200, 
+      -1200,
       { duration: speed, easing: Easing.linear },
       (finished) => {
         if (finished) {
@@ -41,14 +47,16 @@ export const Bubble: FC<BubbleProps> = ({ id, number, onPop, speed, left }) => {
         }
       },
     );
-  }, []);
+  }, [id, number, onPop, speed, translateY]);
 
   const handleOnPop = () => {
     setIsPopped(true);
-  }
+  };
 
   return (
-    <Animated.View style={[animatedStyle, { position: 'absolute', bottom: -100 }]}>
+    <Animated.View
+      style={[animatedStyle, { position: 'absolute', bottom: -100 }]}
+    >
       {/* Bubble View */}
       <Pressable
         onPress={handleOnPop}
@@ -82,4 +90,4 @@ export const Bubble: FC<BubbleProps> = ({ id, number, onPop, speed, left }) => {
       />
     </Animated.View>
   );
-}
+};
