@@ -1,0 +1,235 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createServer, type Server } from 'node:http';
+import { WebSocket, WebSocketServer, type RawData } from 'ws';
+
+export const MAX_MESSAGES = 200;
+export const MAX_TEXT_LENGTH = 1000;
+export const AUTH_TIMEOUT_MS = 10_000;
+
+export type Role = 'dad' | 'daughter';
+
+export type ChatMessage = {
+  id: string;
+  sender: Role;
+  text: string;
+  timestamp: number;
+};
+
+export type ChatServerOptions = {
+  dadPin?: string;
+  daughterPin?: string;
+  host?: string;
+  port?: number;
+};
+
+type ClientState = {
+  authenticated: boolean;
+  authTimer?: ReturnType<typeof setTimeout>;
+  role?: Role;
+};
+
+const DEFAULT_DAD_PIN = '0405';
+const DEFAULT_DAUGHTER_PIN = '0504';
+
+function sendJson(socket: WebSocket, payload: unknown) {
+  if (socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(payload));
+  }
+}
+
+function parseJson(raw: RawData): unknown {
+  const text = typeof raw === 'string' ? raw : raw.toString('utf8');
+  return JSON.parse(text) as unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+export function createChatServer(options: ChatServerOptions = {}) {
+  const dadPin = options.dadPin ?? process.env.DAD_PIN ?? DEFAULT_DAD_PIN;
+  const daughterPin =
+    options.daughterPin ?? process.env.DAUGHTER_PIN ?? DEFAULT_DAUGHTER_PIN;
+  const messages: ChatMessage[] = [];
+  const clients = new Map<WebSocket, ClientState>();
+
+  const resolveRole = (pin: string): Role | undefined => {
+    if (pin === dadPin) {
+      return 'dad';
+    }
+    if (pin === daughterPin) {
+      return 'daughter';
+    }
+    return undefined;
+  };
+
+  const remember = (message: ChatMessage) => {
+    messages.push(message);
+    if (messages.length > MAX_MESSAGES) {
+      messages.splice(0, messages.length - MAX_MESSAGES);
+    }
+  };
+
+  const broadcast = (payload: unknown) => {
+    for (const [socket, state] of clients) {
+      if (state.authenticated) {
+        sendJson(socket, payload);
+      }
+    }
+  };
+
+  const reject = (socket: WebSocket, code: string, message: string) => {
+    sendJson(socket, { code, message, type: 'error' });
+    socket.close(4001, message);
+  };
+
+  const httpServer = createServer(
+    (request: IncomingMessage, response: ServerResponse) => {
+      if (request.method === 'GET' && request.url === '/health') {
+        response.writeHead(200, { 'Content-Type': 'text/plain' });
+        response.end('OK');
+        return;
+      }
+
+      response.writeHead(404, { 'Content-Type': 'text/plain' });
+      response.end('Not Found');
+    },
+  );
+
+  const wss = new WebSocketServer({ server: httpServer });
+
+  wss.on('connection', (socket) => {
+    const state: ClientState = { authenticated: false };
+    clients.set(socket, state);
+
+    state.authTimer = setTimeout(() => {
+      if (!state.authenticated) {
+        reject(socket, 'auth_timeout', 'Authentication required');
+      }
+    }, AUTH_TIMEOUT_MS);
+
+    socket.on('message', (raw) => {
+      let payload: unknown;
+      try {
+        payload = parseJson(raw);
+      } catch {
+        reject(socket, 'invalid_payload', 'Expected JSON');
+        return;
+      }
+
+      if (!isRecord(payload) || typeof payload.type !== 'string') {
+        reject(socket, 'invalid_payload', 'Expected a typed JSON message');
+        return;
+      }
+
+      if (!state.authenticated) {
+        if (payload.type !== 'auth' || typeof payload.pin !== 'string') {
+          reject(socket, 'unauthenticated', 'Authenticate first');
+          return;
+        }
+
+        const role = resolveRole(payload.pin);
+        if (!role) {
+          reject(socket, 'invalid_pin', 'Invalid PIN');
+          return;
+        }
+
+        if (state.authTimer) {
+          clearTimeout(state.authTimer);
+          state.authTimer = undefined;
+        }
+
+        state.authenticated = true;
+        state.role = role;
+        sendJson(socket, {
+          history: messages.slice(),
+          role,
+          type: 'auth_ok',
+        });
+        return;
+      }
+
+      if (payload.type !== 'message' || typeof payload.text !== 'string') {
+        sendJson(socket, {
+          code: 'invalid_payload',
+          message: 'Expected a chat message',
+          type: 'error',
+        });
+        return;
+      }
+
+      const text = payload.text.trim();
+      if (!text) {
+        sendJson(socket, {
+          code: 'empty_message',
+          message: 'Message cannot be empty',
+          type: 'error',
+        });
+        return;
+      }
+
+      if (text.length > MAX_TEXT_LENGTH) {
+        sendJson(socket, {
+          code: 'message_too_long',
+          message: 'Message is too long',
+          type: 'error',
+        });
+        return;
+      }
+
+      const message: ChatMessage = {
+        id: randomUUID(),
+        sender: state.role ?? 'dad',
+        text,
+        timestamp: Date.now(),
+      };
+      remember(message);
+      broadcast({ message, type: 'message' });
+    });
+
+    socket.on('close', () => {
+      if (state.authTimer) {
+        clearTimeout(state.authTimer);
+      }
+      clients.delete(socket);
+    });
+  });
+
+  const listen = (port = options.port ?? Number(process.env.PORT ?? 8080)) =>
+    new Promise<{ port: number; server: Server }>((resolve, rejectListen) => {
+      const host = options.host ?? '0.0.0.0';
+      httpServer.once('error', rejectListen);
+      httpServer.listen(port, host, () => {
+        httpServer.off('error', rejectListen);
+        const address = httpServer.address();
+        const boundPort =
+          typeof address === 'object' && address ? address.port : port;
+        resolve({ port: boundPort, server: httpServer });
+      });
+    });
+
+  const close = () =>
+    new Promise<void>((resolve, rejectClose) => {
+      for (const socket of clients.keys()) {
+        socket.close();
+      }
+      wss.close(() => {
+        httpServer.close((error) => {
+          if (error) {
+            rejectClose(error);
+            return;
+          }
+          resolve();
+        });
+      });
+    });
+
+  return {
+    close,
+    getMessages: () => messages.slice(),
+    httpServer,
+    listen,
+    wss,
+  };
+}

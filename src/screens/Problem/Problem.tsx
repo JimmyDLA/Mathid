@@ -29,6 +29,7 @@ import lottieCorrect from '../../../assets/lottie/lottie-correct.json';
 import lottieStar from '../../../assets/lottie/lottie-star.json';
 import lottieTrophy from '../../../assets/lottie/lottie-trophy.json';
 import lottieWrong from '../../../assets/lottie/lottie-wrong.json';
+import { roleForSecretPin } from '../Messenger/secretPins';
 import { StarRewardCelebration } from './StarRewardCelebration';
 import {
   applyBonusStars,
@@ -233,7 +234,23 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
     }, 1700);
   };
 
+  const openMessengerIfSecret = (value: string) => {
+    const role = roleForSecretPin(value);
+    if (!role) {
+      return false;
+    }
+
+    setAnswer('');
+    persistSession({ answer: '' });
+    navigation.push(Paths.Messenger, { pin: value, role });
+    return true;
+  };
+
   const handleCheck = () => {
+    if (openMessengerIfSecret(answer)) {
+      return;
+    }
+
     if (Number(answer) === math.answer) {
       setCorrect(true);
       setFeedback('correct');
@@ -292,7 +309,11 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
     } else if (key === 'del') {
       setAnswer(answer.slice(0, -1));
     } else if (answer.length < 8) {
-      setAnswer(answer + key);
+      const nextAnswer = `${answer}${key}`;
+      if (openMessengerIfSecret(nextAnswer)) {
+        return;
+      }
+      setAnswer(nextAnswer);
     }
   };
 
