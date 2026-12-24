@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import TestAppWrapper from '@/../__mocks__/TestAppWrapper';
+import { MESSENGER_WS_URL } from '@/config/messenger';
 
 import { Messenger } from './Messenger';
 
@@ -80,6 +81,10 @@ describe('Messenger screen', () => {
 
     const socket = MockWebSocket.instances[0];
     expect(socket).toBeDefined();
+    expect(socket?.url).toBe(MESSENGER_WS_URL);
+    expect(MESSENGER_WS_URL).toBe(
+      'wss://chat-server-production-95908f71.up.railway.app',
+    );
     expect(screen.getByTestId('messenger-status')).toHaveTextContent(
       'Connecting',
     );
