@@ -66,6 +66,9 @@ yarn-error.log
 # testing
 /coverage
 
+# messenger server build output
+server/dist/
+
 # Yarn
 .yarn/*
 !.yarn/patches

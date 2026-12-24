@@ -1,0 +1,477 @@
+import type { ChatMessage, ConnectionStatus, ServerEvent } from './types';
+import type { RootScreenProps } from '@/navigation/types';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+
+import { colors } from '@/theme/color';
+import { roundedText } from '@/theme/playful';
+import { Paths } from '@/navigation/paths';
+
+import { ChevronLeftIcon } from '@/components/atoms';
+import { TactilePressable } from '@/components/molecules';
+import { SafeScreen } from '@/components/templates';
+
+import { MESSENGER_WS_URL } from '@/config/messenger';
+
+const RECONNECT_BASE_MS = 1000;
+const RECONNECT_MAX_MS = 8000;
+
+const STATUS_LABEL: Record<ConnectionStatus, string> = {
+  connected: 'Connected',
+  connecting: 'Connecting',
+  offline: 'Offline',
+};
+
+const STATUS_COLOR: Record<ConnectionStatus, string> = {
+  connected: colors.easy,
+  connecting: colors.starText,
+  offline: colors.veryHard,
+};
+
+function formatTimestamp(timestamp: number) {
+  return new Date(timestamp).toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+function parseEvent(raw: string): ServerEvent | undefined {
+  try {
+    return JSON.parse(raw) as ServerEvent;
+  } catch {
+    return undefined;
+  }
+}
+
+export const Messenger = ({
+  navigation,
+  route,
+}: RootScreenProps<Paths.Messenger>) => {
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 768;
+  const pin = route.params?.pin;
+  const [draft, setDraft] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [role, setRole] = useState(route.params?.role);
+  const [status, setStatus] = useState<ConnectionStatus>('connecting');
+  const socketRef = useRef<WebSocket | undefined>(undefined);
+  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const reconnectAttempt = useRef(0);
+  const shouldReconnect = useRef(true);
+  const connectionId = useRef(0);
+  const listRef = useRef<FlatList<ChatMessage>>(null);
+
+  const clearReconnect = useCallback(() => {
+    if (reconnectTimer.current) {
+      clearTimeout(reconnectTimer.current);
+      reconnectTimer.current = undefined;
+    }
+  }, []);
+
+  const connect = useCallback(() => {
+    if (!pin) {
+      return;
+    }
+
+    clearReconnect();
+    const previous = socketRef.current;
+    socketRef.current = undefined;
+    previous?.close();
+    setStatus('connecting');
+
+    const id = connectionId.current + 1;
+    connectionId.current = id;
+    const socket = new WebSocket(MESSENGER_WS_URL);
+    socketRef.current = socket;
+
+    socket.onopen = () => {
+      if (connectionId.current !== id) {
+        return;
+      }
+      socket.send(JSON.stringify({ pin, type: 'auth' }));
+    };
+
+    socket.onmessage = (event) => {
+      if (connectionId.current !== id) {
+        return;
+      }
+      const payload = parseEvent(String(event.data));
+      if (!payload) {
+        return;
+      }
+
+      if (payload.type === 'auth_ok') {
+        reconnectAttempt.current = 0;
+        setRole(payload.role);
+        setMessages(payload.history);
+        setStatus('connected');
+        return;
+      }
+
+      if (payload.type === 'message') {
+        setMessages((current) => {
+          if (current.some((item) => item.id === payload.message.id)) {
+            return current;
+          }
+          return [...current, payload.message].slice(-200);
+        });
+        return;
+      }
+
+      if (payload.type === 'error' && payload.code === 'invalid_pin') {
+        shouldReconnect.current = false;
+        setStatus('offline');
+      }
+    };
+
+    socket.onerror = () => {
+      if (connectionId.current !== id) {
+        return;
+      }
+      setStatus('offline');
+    };
+
+    socket.onclose = () => {
+      if (connectionId.current !== id) {
+        return;
+      }
+      if (socketRef.current === socket) {
+        socketRef.current = undefined;
+      }
+      if (!shouldReconnect.current) {
+        setStatus('offline');
+        return;
+      }
+
+      setStatus('offline');
+      const delay = Math.min(
+        RECONNECT_BASE_MS * 2 ** reconnectAttempt.current,
+        RECONNECT_MAX_MS,
+      );
+      reconnectAttempt.current += 1;
+      reconnectTimer.current = setTimeout(() => {
+        connect();
+      }, delay);
+    };
+  }, [clearReconnect, pin]);
+
+  useEffect(() => {
+    if (!pin) {
+      navigation.goBack();
+      return;
+    }
+
+    shouldReconnect.current = true;
+    connect();
+
+    return () => {
+      shouldReconnect.current = false;
+      connectionId.current += 1;
+      clearReconnect();
+      socketRef.current?.close();
+      socketRef.current = undefined;
+    };
+  }, [clearReconnect, connect, navigation, pin]);
+
+  useEffect(() => {
+    if (messages.length === 0) {
+      return;
+    }
+    listRef.current?.scrollToEnd({ animated: true });
+  }, [messages.length]);
+
+  const sendMessage = () => {
+    const text = draft.trim();
+    const socket = socketRef.current;
+    if (!text || status !== 'connected' || !socket) {
+      return;
+    }
+    socket.send(JSON.stringify({ text, type: 'message' }));
+    setDraft('');
+  };
+
+  const contentWidth = Math.min(
+    width - (isTablet ? 80 : 24),
+    isTablet ? 720 : 520,
+  );
+
+  return (
+    <SafeScreen style={{ backgroundColor: colors.canvas }}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1 }}
+      >
+        <View
+          style={{
+            alignItems: 'center',
+            flex: 1,
+            paddingBottom: isTablet ? 20 : 10,
+            paddingHorizontal: isTablet ? 28 : 12,
+            paddingTop: isTablet ? 12 : 4,
+          }}
+        >
+          <View
+            style={{
+              alignItems: 'center',
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              marginBottom: isTablet ? 18 : 12,
+              width: contentWidth,
+            }}
+          >
+            <TactilePressable
+              accessibilityLabel="Back"
+              faceStyle={{
+                alignItems: 'center',
+                backgroundColor: colors.white,
+                borderColor: colors.cardBorder,
+                borderRadius: 26,
+                borderWidth: 2,
+                height: isTablet ? 56 : 48,
+                justifyContent: 'center',
+                width: isTablet ? 56 : 48,
+              }}
+              lipColor={colors.backLip}
+              onPress={() => navigation.goBack()}
+              style={{ borderRadius: 26 }}
+              testID="messenger-back-button"
+            >
+              <ChevronLeftIcon color={colors.ink} size={isTablet ? 26 : 22} />
+            </TactilePressable>
+
+            <View style={{ alignItems: 'center', flex: 1 }}>
+              <Text
+                style={[
+                  roundedText,
+                  {
+                    color: colors.ink,
+                    fontSize: isTablet ? 28 : 22,
+                    fontWeight: '800',
+                  },
+                ]}
+              >
+                Chat
+              </Text>
+              <View
+                style={{
+                  alignItems: 'center',
+                  flexDirection: 'row',
+                  gap: 6,
+                  marginTop: 4,
+                }}
+                testID="messenger-status"
+              >
+                <View
+                  style={{
+                    backgroundColor: STATUS_COLOR[status],
+                    borderRadius: 5,
+                    height: 10,
+                    width: 10,
+                  }}
+                />
+                <Text
+                  style={[
+                    roundedText,
+                    {
+                      color: colors.medium,
+                      fontSize: isTablet ? 16 : 13,
+                      fontWeight: '700',
+                    },
+                  ]}
+                >
+                  {STATUS_LABEL[status]}
+                </Text>
+              </View>
+            </View>
+
+            <View style={{ width: isTablet ? 56 : 48 }} />
+          </View>
+
+          <View
+            style={{
+              backgroundColor: colors.cardLip,
+              borderRadius: 28,
+              flex: 1,
+              paddingBottom: 6,
+              width: contentWidth,
+            }}
+          >
+            <View
+              style={{
+                backgroundColor: colors.white,
+                borderColor: colors.cardBorder,
+                borderRadius: 28,
+                borderWidth: 2,
+                flex: 1,
+                overflow: 'hidden',
+              }}
+            >
+              <FlatList
+                contentContainerStyle={{
+                  flexGrow: 1,
+                  paddingHorizontal: isTablet ? 20 : 14,
+                  paddingVertical: isTablet ? 18 : 12,
+                }}
+                data={messages}
+                keyExtractor={(item) => item.id}
+                ListEmptyComponent={
+                  <View
+                    style={{
+                      alignItems: 'center',
+                      flex: 1,
+                      justifyContent: 'center',
+                      paddingHorizontal: 24,
+                    }}
+                  >
+                    <Text
+                      style={[
+                        roundedText,
+                        {
+                          color: colors.keyText,
+                          fontSize: isTablet ? 20 : 16,
+                          fontWeight: '700',
+                          textAlign: 'center',
+                        },
+                      ]}
+                    >
+                      No messages yet
+                    </Text>
+                  </View>
+                }
+                ref={listRef}
+                renderItem={({ item }) => {
+                  const mine = item.sender === role;
+                  return (
+                    <View
+                      style={{
+                        alignItems: mine ? 'flex-end' : 'flex-start',
+                        marginBottom: 10,
+                      }}
+                      testID={`message-${item.id}`}
+                    >
+                      <View
+                        style={{
+                          backgroundColor: mine
+                            ? colors.startFace
+                            : colors.answerBg,
+                          borderRadius: 18,
+                          maxWidth: '82%',
+                          paddingHorizontal: 14,
+                          paddingVertical: 10,
+                        }}
+                      >
+                        <Text
+                          style={[
+                            roundedText,
+                            {
+                              color: mine ? colors.white : colors.ink,
+                              fontSize: isTablet ? 20 : 16,
+                              fontWeight: '700',
+                            },
+                          ]}
+                        >
+                          {item.text}
+                        </Text>
+                      </View>
+                      <Text
+                        style={[
+                          roundedText,
+                          {
+                            color: colors.medium,
+                            fontSize: isTablet ? 13 : 11,
+                            fontWeight: '600',
+                            marginTop: 4,
+                          },
+                        ]}
+                      >
+                        {formatTimestamp(item.timestamp)}
+                      </Text>
+                    </View>
+                  );
+                }}
+              />
+            </View>
+          </View>
+
+          <View
+            style={{
+              alignItems: 'flex-end',
+              flexDirection: 'row',
+              gap: 10,
+              marginTop: isTablet ? 16 : 12,
+              width: contentWidth,
+            }}
+          >
+            <TextInput
+              onChangeText={setDraft}
+              onSubmitEditing={sendMessage}
+              placeholder="Message"
+              placeholderTextColor={colors.keyText}
+              returnKeyType="send"
+              style={[
+                roundedText,
+                {
+                  backgroundColor: colors.white,
+                  borderColor: colors.cardBorder,
+                  borderRadius: 18,
+                  borderWidth: 2,
+                  color: colors.ink,
+                  flex: 1,
+                  fontSize: isTablet ? 20 : 16,
+                  fontWeight: '700',
+                  minHeight: isTablet ? 56 : 48,
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                },
+              ]}
+              testID="messenger-input"
+              value={draft}
+            />
+            <TactilePressable
+              accessibilityLabel="Send"
+              disabled={!draft.trim() || status !== 'connected'}
+              faceStyle={{
+                alignItems: 'center',
+                backgroundColor: colors.startFace,
+                borderColor: colors.startLip,
+                borderRadius: 18,
+                borderWidth: 2,
+                height: isTablet ? 56 : 48,
+                justifyContent: 'center',
+                paddingHorizontal: 18,
+              }}
+              lipColor={colors.startLip}
+              onPress={sendMessage}
+              style={{ borderRadius: 18 }}
+              testID="messenger-send-button"
+            >
+              <Text
+                style={[
+                  roundedText,
+                  {
+                    color: colors.white,
+                    fontSize: isTablet ? 18 : 16,
+                    fontWeight: '800',
+                  },
+                ]}
+              >
+                Send
+              </Text>
+            </TactilePressable>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeScreen>
+  );
+};

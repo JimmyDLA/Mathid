@@ -10,6 +10,7 @@ module.exports = {
   setupFiles: ['./node_modules/react-native-gesture-handler/jestSetup.js'],
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
   testMatch: ['**/*.test.ts?(x)', '**/*.test.js?(x)'],
+  testPathIgnorePatterns: ['/node_modules/', '/server/'],
   transformIgnorePatterns: [
     'node_modules/(?!(jest-)?react-native|@react-native|@react-native-community|@react-navigation|ky|react-native-mmkv|react-native-nitro-modules|nitro-core|react-native-worklets|react-native-reanimated|react-native-svg|lottie-react-native)',
   ],
