@@ -1,14 +1,17 @@
 import type { RootScreenProps } from '@/navigation/types';
 
+import LottieView from 'lottie-react-native';
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import { AssetByVariant } from '@/components/atoms';
-import { colors } from '../../theme/color';
+
 import { useTheme } from '@/theme';
 import { Paths } from '@/navigation/paths';
+
+import { AssetByVariant } from '@/components/atoms';
 import { SafeScreen } from '@/components/templates';
-import LottieView from "lottie-react-native";
-import lottieLogo from '../../../assets/lottie/lottie-logo.json'
+
+import lottieLogo from '../../../assets/lottie/lottie-logo.json';
+import { colors } from '../../theme/color';
 
 function Startup({ navigation }: RootScreenProps<Paths.Startup>) {
   const { layout } = useTheme();
@@ -30,16 +33,13 @@ function Startup({ navigation }: RootScreenProps<Paths.Startup>) {
           layout.col,
           layout.itemsCenter,
           layout.justifyCenter,
-          styles
+          styles,
         ]}
       >
-        <AssetByVariant
-          path={'Mathid'}
-          resizeMode={'contain'}
-        />
-        <LottieView 
+        <AssetByVariant path={'Mathid'} resizeMode={'contain'} />
+        <LottieView
           source={lottieLogo}
-          style={{width: "100%", height: "60%"}}
+          style={{ width: '100%', height: '60%' }}
           autoPlay
           loop
         />
@@ -49,7 +49,7 @@ function Startup({ navigation }: RootScreenProps<Paths.Startup>) {
 }
 
 const styles = {
-  backgroundColor: colors.aliceBlue
-}
+  backgroundColor: colors.aliceBlue,
+};
 
 export default Startup;

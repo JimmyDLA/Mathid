@@ -7,7 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme';
 import { Paths } from '@/navigation/paths';
 
-import { Example, Startup, Home, Problem } from '@/screens';
+import { Example, Home, MiniGame, Problem, Startup } from '@/screens';
 
 const Stack = createStackNavigator<RootStackParamList>();
 
@@ -22,6 +22,7 @@ function ApplicationNavigator() {
           <Stack.Screen component={Example} name={Paths.Example} />
           <Stack.Screen component={Home} name={Paths.Home} />
           <Stack.Screen component={Problem} name={Paths.Problem} />
+          <Stack.Screen component={MiniGame} name={Paths.MiniGame} />
         </Stack.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>
