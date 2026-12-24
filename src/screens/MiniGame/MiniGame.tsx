@@ -15,6 +15,8 @@ import { Paths } from '@/navigation/paths';
 
 import { Bubble } from '@/components/organisms';
 
+import { useAppContext } from '@/store/AppContext';
+
 import { GameBackground } from './components/GameBackground';
 import { GameHud } from './components/GameHud';
 import { GameOverlay } from './components/GameOverlay';
@@ -37,10 +39,15 @@ import {
   scorePopupLabel,
 } from './gameLogic';
 
-export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
+export const MiniGame = ({
+  navigation,
+  route,
+}: RootScreenProps<Paths.MiniGame>) => {
   const { height, width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const metrics = useMemo(() => getGameMetrics(width, height), [height, width]);
+  const fromPractice = route.params?.source === 'practice';
+  const { queueMiniGameReward } = useAppContext();
 
   const [phase, setPhase] = useState<GamePhase>('start');
   const [target, setTarget] = useState(() => createTarget());
@@ -208,8 +215,22 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
     }
   };
 
-  const handleExit = () => {
+  const returnToPractice = (earnedStars: number) => {
+    queueMiniGameReward(earnedStars);
     navigation.goBack();
+  };
+
+  const handleExit = () => {
+    if (fromPractice) {
+      returnToPractice(0);
+      return;
+    }
+
+    navigation.goBack();
+  };
+
+  const handleCollectStars = () => {
+    returnToPractice(score);
   };
 
   return (
@@ -280,7 +301,9 @@ export const MiniGame = ({ navigation }: RootScreenProps<Paths.MiniGame>) => {
       ))}
 
       <GameOverlay
+        fromPractice={fromPractice}
         isPad={metrics.isPad}
+        onCollect={handleCollectStars}
         onExit={handleExit}
         onPlay={handlePlay}
         onResume={() => {

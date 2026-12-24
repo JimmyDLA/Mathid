@@ -35,6 +35,23 @@ describe('mini-game logic', () => {
     ).toBe(9);
   });
 
+  test('spawns the target number about three times as often', () => {
+    expect(
+      pickBubbleNumber({
+        random: () => 0.5,
+        recentNumbers: [9, 1, 2, 3],
+        target: 9,
+      }),
+    ).toBe(9);
+    expect(
+      pickBubbleNumber({
+        random: () => 0.9,
+        recentNumbers: [9, 1, 2, 3],
+        target: 9,
+      }),
+    ).not.toBe(9);
+  });
+
   test('keeps newly spawned bubbles from stacking on the same lane', () => {
     const left = pickSpawnLeft({
       bubbleSize: 120,
