@@ -8,4 +8,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   ) -> Bool {
     true
   }
+
+  func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    MathidPushNotifications.didRegister(deviceToken: deviceToken)
+  }
+
+  func application(
+    _ application: UIApplication,
+    didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    MathidPushNotifications.didFailToRegister(error: error)
+  }
 }

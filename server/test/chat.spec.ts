@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { WebSocket } from 'ws';
 
+import type { ApnsSendResult, ApnsSender } from '../src/apns.ts';
 import { createChatServer, MAX_MESSAGES, type ChatMessage } from '../src/chat.ts';
 
 type JsonMap = Record<string, unknown>;
@@ -58,6 +59,35 @@ function waitForClose(socket: WebSocket, timeoutMs = 2000): Promise<void> {
 
     socket.on('close', onClose);
   });
+}
+
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMs = 1000,
+): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) {
+      throw new Error('Timed out waiting for condition');
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
+  }
+}
+
+function createMockApns(
+  result: ApnsSendResult = { evict: false, ok: true, status: 200 },
+): ApnsSender & { tokens: string[] } {
+  const tokens: string[] = [];
+  return {
+    configured: true,
+    sendBadge: async (token: string) => {
+      tokens.push(token);
+      return result;
+    },
+    tokens,
+  };
 }
 
 function openSocket(port: number): Promise<WebSocket> {
@@ -262,6 +292,207 @@ describe('mathid messenger server', () => {
     dad.socket.close();
     daughter.socket.close();
     later.socket.close();
+    await isolated.close();
+  });
+});
+
+describe('badge-only push notifications', () => {
+  const daughterToken = 'ab'.repeat(32);
+  const dadToken = 'cd'.repeat(32);
+
+  test('stores a register_push token for an authenticated role', async () => {
+    const apns = createMockApns();
+    const isolated = createChatServer({
+      apnsSender: apns,
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const daughter = await authenticate(listening.port, '0504');
+
+    daughter.socket.send(
+      JSON.stringify({ token: daughterToken.toUpperCase(), type: 'register_push' }),
+    );
+    await waitFor(() => isolated.getPushToken('daughter') === daughterToken);
+    assert.equal(isolated.getPushToken('daughter'), daughterToken);
+
+    daughter.socket.close();
+    await isolated.close();
+  });
+
+  test('sends a badge push when the recipient is offline', async () => {
+    const apns = createMockApns();
+    const isolated = createChatServer({
+      apnsSender: apns,
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const daughter = await authenticate(listening.port, '0504');
+    daughter.socket.send(
+      JSON.stringify({ token: daughterToken, type: 'register_push' }),
+    );
+    await waitFor(() => isolated.getPushToken('daughter') === daughterToken);
+    daughter.socket.close();
+    await waitForClose(daughter.socket);
+
+    const dad = await authenticate(listening.port, '0405');
+    const dadIncoming = waitForMessage(dad.socket);
+    dad.socket.send(JSON.stringify({ text: 'Dinner soon', type: 'message' }));
+    const event = await dadIncoming;
+    assert.equal(event.type, 'message');
+
+    await waitFor(() => apns.tokens.length === 1);
+    assert.deepEqual(apns.tokens, [daughterToken]);
+
+    dad.socket.close();
+    await isolated.close();
+  });
+
+  test('skips the badge push when the recipient is connected', async () => {
+    const apns = createMockApns();
+    const isolated = createChatServer({
+      apnsSender: apns,
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const dad = await authenticate(listening.port, '0405');
+    const daughter = await authenticate(listening.port, '0504');
+    daughter.socket.send(
+      JSON.stringify({ token: daughterToken, type: 'register_push' }),
+    );
+    await waitFor(() => isolated.getPushToken('daughter') === daughterToken);
+
+    const dadIncoming = waitForMessage(dad.socket);
+    const daughterIncoming = waitForMessage(daughter.socket);
+    dad.socket.send(JSON.stringify({ text: 'You there?', type: 'message' }));
+    await dadIncoming;
+    await daughterIncoming;
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    assert.deepEqual(apns.tokens, []);
+
+    dad.socket.close();
+    daughter.socket.close();
+    await isolated.close();
+  });
+
+  test('delivers chat normally when APNs is unconfigured', async () => {
+    const isolated = createChatServer({
+      apnsSender: {
+        configured: false,
+        sendBadge: async () => ({
+          evict: false,
+          ok: false,
+          reason: 'unconfigured',
+        }),
+      },
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const daughter = await authenticate(listening.port, '0504');
+    daughter.socket.send(
+      JSON.stringify({ token: daughterToken, type: 'register_push' }),
+    );
+    await waitFor(() => isolated.getPushToken('daughter') === daughterToken);
+    daughter.socket.close();
+    await waitForClose(daughter.socket);
+
+    const dad = await authenticate(listening.port, '0405');
+    const dadIncoming = waitForMessage(dad.socket);
+    dad.socket.send(JSON.stringify({ text: 'Still delivered', type: 'message' }));
+    const event = await dadIncoming;
+    assert.equal(event.type, 'message');
+    assert.equal((event.message as ChatMessage).text, 'Still delivered');
+
+    dad.socket.close();
+    await isolated.close();
+  });
+
+  test('evicts a stale token after APNs reports Unregistered', async () => {
+    const apns = createMockApns({
+      evict: true,
+      ok: false,
+      reason: 'Unregistered',
+      status: 410,
+    });
+    const isolated = createChatServer({
+      apnsSender: apns,
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const daughter = await authenticate(listening.port, '0504');
+    daughter.socket.send(
+      JSON.stringify({ token: daughterToken, type: 'register_push' }),
+    );
+    await waitFor(() => isolated.getPushToken('daughter') === daughterToken);
+    daughter.socket.close();
+    await waitForClose(daughter.socket);
+
+    const dad = await authenticate(listening.port, '0405');
+    const first = waitForMessage(dad.socket);
+    dad.socket.send(JSON.stringify({ text: 'First', type: 'message' }));
+    await first;
+    await waitFor(() => isolated.getPushToken('daughter') === undefined);
+    assert.equal(apns.tokens.length, 1);
+
+    const second = waitForMessage(dad.socket);
+    dad.socket.send(JSON.stringify({ text: 'Second', type: 'message' }));
+    await second;
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    assert.equal(apns.tokens.length, 1);
+
+    dad.socket.close();
+    await isolated.close();
+  });
+
+  test('evicts a stale token after APNs reports BadDeviceToken', async () => {
+    const apns = createMockApns({
+      evict: true,
+      ok: false,
+      reason: 'BadDeviceToken',
+      status: 400,
+    });
+    const isolated = createChatServer({
+      apnsSender: apns,
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const dad = await authenticate(listening.port, '0405');
+    dad.socket.send(JSON.stringify({ token: dadToken, type: 'register_push' }));
+    await waitFor(() => isolated.getPushToken('dad') === dadToken);
+    dad.socket.close();
+    await waitForClose(dad.socket);
+
+    const daughter = await authenticate(listening.port, '0504');
+    const incoming = waitForMessage(daughter.socket);
+    daughter.socket.send(
+      JSON.stringify({ text: 'Hi Dad', type: 'message' }),
+    );
+    await incoming;
+    await waitFor(() => isolated.getPushToken('dad') === undefined);
+    assert.deepEqual(apns.tokens, [dadToken]);
+
+    daughter.socket.close();
     await isolated.close();
   });
 });
