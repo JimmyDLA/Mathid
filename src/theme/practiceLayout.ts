@@ -7,6 +7,8 @@ const CARD_LIP = 6;
 const HEADER_LIP = 4;
 const LINE_HEIGHT_RATIO = 1.3;
 const MIN_CARD_KEYPAD_GAP = 16;
+const MIN_PHONE_KEY_SIZE = 64;
+const MIN_PHONE_SCALE = 0.78;
 const MIN_TABLET_KEY_SIZE = 72;
 const MIN_TABLET_SCALE = 0.68;
 
@@ -182,43 +184,88 @@ function tabletBaseLayout(width: number): PracticeLayout {
   };
 }
 
-function scaleTabletLayout(
+function scaleLayout(
   base: PracticeLayout,
   scale: number,
   width: number,
 ): PracticeLayout {
+  const isTablet = base.isTablet;
   const layout: PracticeLayout = {
     ...base,
-    answerFontSize: scaleMetric(base.answerFontSize, scale, 28),
-    answerMinHeight: scaleMetric(base.answerMinHeight, scale, 52),
-    answerTextMinHeight: scaleMetric(base.answerTextMinHeight, scale, 34),
-    backButtonSize: scaleMetric(base.backButtonSize, scale, 48),
-    backIconSize: scaleMetric(base.backIconSize, scale, 22),
-    badgeFontSize: scaleMetric(base.badgeFontSize, scale, 18),
-    badgeIconSize: scaleMetric(base.badgeIconSize, scale, 18),
-    badgeMinWidth: scaleMetric(base.badgeMinWidth, scale, 78),
+    answerFontSize: scaleMetric(base.answerFontSize, scale, isTablet ? 28 : 26),
+    answerMinHeight: scaleMetric(
+      base.answerMinHeight,
+      scale,
+      isTablet ? 52 : 48,
+    ),
+    answerTextMinHeight: scaleMetric(
+      base.answerTextMinHeight,
+      scale,
+      isTablet ? 34 : 30,
+    ),
+    backButtonSize: scaleMetric(base.backButtonSize, scale, 44),
+    backIconSize: scaleMetric(base.backIconSize, scale, 20),
+    badgeFontSize: scaleMetric(base.badgeFontSize, scale, 16),
+    badgeIconSize: scaleMetric(base.badgeIconSize, scale, 16),
+    badgeMinWidth: scaleMetric(base.badgeMinWidth, scale, 70),
     barHeight: scaleMetric(base.barHeight, scale, 8),
-    barMarginBottom: scaleMetric(base.barMarginBottom, scale, 10),
+    barMarginBottom: scaleMetric(
+      base.barMarginBottom,
+      scale,
+      isTablet ? 10 : 8,
+    ),
     barMarginTop: scaleMetric(base.barMarginTop, scale, 4),
-    cardMarginBottom: scaleMetric(base.cardMarginBottom, scale, 12),
-    cardPaddingBottom: scaleMetric(base.cardPaddingBottom, scale, 12),
-    cardPaddingHorizontal: scaleMetric(base.cardPaddingHorizontal, scale, 18),
-    cardPaddingTop: scaleMetric(base.cardPaddingTop, scale, 12),
-    cardWidth: Math.min(width - 80, base.cardWidth),
-    headerMarginBottom: scaleMetric(base.headerMarginBottom, scale, 10),
-    keyCheckIconSize: scaleMetric(base.keyCheckIconSize, scale, 26),
-    keyDeleteIconSize: scaleMetric(base.keyDeleteIconSize, scale, 24),
-    keyFontSize: scaleMetric(base.keyFontSize, scale, 26),
-    keyGap: scaleMetric(base.keyGap, scale, 10),
-    keySize: scaleMetric(base.keySize, scale, MIN_TABLET_KEY_SIZE),
-    numberFontSize: scaleMetric(base.numberFontSize, scale, 64),
+    cardMarginBottom: scaleMetric(
+      base.cardMarginBottom,
+      scale,
+      isTablet ? 12 : 8,
+    ),
+    cardPaddingBottom: scaleMetric(
+      base.cardPaddingBottom,
+      scale,
+      isTablet ? 12 : 10,
+    ),
+    cardPaddingHorizontal: scaleMetric(
+      base.cardPaddingHorizontal,
+      scale,
+      isTablet ? 18 : 16,
+    ),
+    cardPaddingTop: scaleMetric(base.cardPaddingTop, scale, isTablet ? 12 : 10),
+    cardWidth: isTablet ? Math.min(width - 80, base.cardWidth) : base.cardWidth,
+    headerMarginBottom: scaleMetric(
+      base.headerMarginBottom,
+      scale,
+      isTablet ? 10 : 8,
+    ),
+    keyCheckIconSize: scaleMetric(base.keyCheckIconSize, scale, 24),
+    keyDeleteIconSize: scaleMetric(base.keyDeleteIconSize, scale, 22),
+    keyFontSize: scaleMetric(base.keyFontSize, scale, 24),
+    keyGap: scaleMetric(base.keyGap, scale, isTablet ? 10 : 8),
+    keySize: scaleMetric(
+      base.keySize,
+      scale,
+      isTablet ? MIN_TABLET_KEY_SIZE : MIN_PHONE_KEY_SIZE,
+    ),
+    numberFontSize: scaleMetric(base.numberFontSize, scale, isTablet ? 64 : 56),
     numberMarginTop: scaleMetric(base.numberMarginTop, scale),
-    operatorFontSize: scaleMetric(base.operatorFontSize, scale, 40),
+    operatorFontSize: scaleMetric(
+      base.operatorFontSize,
+      scale,
+      isTablet ? 40 : 36,
+    ),
     operatorMarginTop: scaleMetric(base.operatorMarginTop, scale),
-    operatorPaddingLeft: scaleMetric(base.operatorPaddingLeft, scale, 16),
-    paddingBottom: scaleMetric(base.paddingBottom, scale, 16),
-    paddingHorizontal: scaleMetric(base.paddingHorizontal, scale, 20),
-    paddingTop: scaleMetric(base.paddingTop, scale, 8),
+    operatorPaddingLeft: scaleMetric(
+      base.operatorPaddingLeft,
+      scale,
+      isTablet ? 16 : 12,
+    ),
+    paddingBottom: scaleMetric(base.paddingBottom, scale, isTablet ? 16 : 8),
+    paddingHorizontal: scaleMetric(
+      base.paddingHorizontal,
+      scale,
+      isTablet ? 20 : 12,
+    ),
+    paddingTop: scaleMetric(base.paddingTop, scale, isTablet ? 8 : 2),
     scale,
   };
 
@@ -228,41 +275,59 @@ function scaleTabletLayout(
   };
 }
 
-export function getPracticeLayout(
+function fitLayout(
+  base: PracticeLayout,
   width: number,
-  height: number,
-  insets: PracticeInsets = { bottom: 0, top: 0 },
+  availableHeight: number,
+  minScale: number,
 ): PracticeLayout {
-  if (width < TABLET_MIN_WIDTH) {
-    return phoneLayout(width, height);
-  }
-
-  const base = tabletBaseLayout(width);
-  const availableHeight = height - insets.top - insets.bottom;
-
   if (base.estimatedContentHeight <= availableHeight) {
     return base;
   }
 
   const fittedScale = Math.max(
-    MIN_TABLET_SCALE,
+    minScale,
     Math.min(1, availableHeight / base.estimatedContentHeight),
   );
-  let layout = scaleTabletLayout(base, fittedScale, width);
+  let layout = scaleLayout(base, fittedScale, width);
 
   for (let attempt = 0; attempt < 8; attempt += 1) {
     if (layout.estimatedContentHeight <= availableHeight) {
       break;
     }
     const nextScale = Math.max(
-      MIN_TABLET_SCALE,
+      minScale,
       layout.scale * (availableHeight / layout.estimatedContentHeight),
     );
     if (nextScale >= layout.scale) {
       break;
     }
-    layout = scaleTabletLayout(base, nextScale, width);
+    layout = scaleLayout(base, nextScale, width);
   }
 
   return layout;
+}
+
+export function getPracticeLayout(
+  width: number,
+  height: number,
+  insets: PracticeInsets = { bottom: 0, top: 0 },
+): PracticeLayout {
+  const availableHeight = height - insets.top - insets.bottom;
+
+  if (width < TABLET_MIN_WIDTH) {
+    return fitLayout(
+      phoneLayout(width, height),
+      width,
+      availableHeight,
+      MIN_PHONE_SCALE,
+    );
+  }
+
+  return fitLayout(
+    tabletBaseLayout(width),
+    width,
+    availableHeight,
+    MIN_TABLET_SCALE,
+  );
 }

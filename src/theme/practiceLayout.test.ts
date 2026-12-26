@@ -59,4 +59,14 @@ describe('practice layout', () => {
     expect(layout.keySize).toBeGreaterThanOrEqual(72);
     expect(layout.estimatedContentHeight).toBeLessThanOrEqual(availableHeight);
   });
+
+  test('fits a tall iPhone practice layout inside the safe area', () => {
+    const insets = { bottom: 34, top: 62 };
+    const layout = getPracticeLayout(402, 874, insets);
+    const availableHeight = 874 - insets.top - insets.bottom;
+
+    expect(layout.isTablet).toBe(false);
+    expect(layout.keySize).toBeGreaterThanOrEqual(64);
+    expect(layout.estimatedContentHeight).toBeLessThanOrEqual(availableHeight);
+  });
 });
