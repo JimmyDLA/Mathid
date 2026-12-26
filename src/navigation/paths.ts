@@ -4,4 +4,5 @@ export const enum Paths {
   Home = 'home',
   Problem = 'problem',
   MiniGame = 'miniGame',
+  Messenger = 'messenger',
 }

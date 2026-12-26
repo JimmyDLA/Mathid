@@ -146,6 +146,6 @@ export default [
     },
   },
   {
-    ignores: ['metro.config.js'],
+    ignores: ['metro.config.js', 'server/**'],
   },
 ];

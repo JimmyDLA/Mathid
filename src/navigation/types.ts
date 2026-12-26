@@ -2,6 +2,7 @@ import type { StackScreenProps } from '@react-navigation/stack';
 import type { Paths } from '@/navigation/paths';
 
 export type MiniGameSource = 'home' | 'practice';
+export type MessengerRole = 'dad' | 'daughter';
 
 export type RootStackParamList = {
   [Paths.Example]: undefined;
@@ -18,6 +19,10 @@ export type RootStackParamList = {
         source?: MiniGameSource;
       }
     | undefined;
+  [Paths.Messenger]: {
+    pin: string;
+    role: MessengerRole;
+  };
 };
 
 export type RootScreenProps<

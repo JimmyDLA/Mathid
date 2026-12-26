@@ -149,6 +149,48 @@ describe('Problem screen', () => {
     expect(screen.getByTestId('answer-text').props.children).toBe('1');
   });
 
+  test('keeps leading zeros on the keypad', () => {
+    renderProblem();
+
+    fireEvent.press(screen.getByLabelText('0'));
+    expect(screen.getByTestId('answer-text').props.children).toBe('0');
+
+    fireEvent.press(screen.getByLabelText('4'));
+    fireEvent.press(screen.getByLabelText('0'));
+    expect(screen.getByTestId('answer-text').props.children).toBe('040');
+  });
+
+  test('opens the hidden messenger for Dad without scoring the PIN', () => {
+    renderProblem();
+
+    fireEvent.press(screen.getByLabelText('0'));
+    fireEvent.press(screen.getByLabelText('4'));
+    fireEvent.press(screen.getByLabelText('0'));
+    fireEvent.press(screen.getByLabelText('5'));
+
+    expect(navigation.push).toHaveBeenCalledWith('messenger', {
+      pin: '0405',
+      role: 'dad',
+    });
+    expect(screen.getByTestId('answer-text').props.children).toBe('');
+    expect(screen.getByTestId('star-count').props.children).toBe(0);
+  });
+
+  test('opens the hidden messenger for Daughter without scoring the PIN', () => {
+    renderProblem();
+
+    fireEvent.press(screen.getByLabelText('0'));
+    fireEvent.press(screen.getByLabelText('5'));
+    fireEvent.press(screen.getByLabelText('0'));
+    fireEvent.press(screen.getByLabelText('4'));
+
+    expect(navigation.push).toHaveBeenCalledWith('messenger', {
+      pin: '0504',
+      role: 'daughter',
+    });
+    expect(screen.getByTestId('answer-text').props.children).toBe('');
+  });
+
   test('returns to the previous screen from the back button', () => {
     renderProblem();
 
