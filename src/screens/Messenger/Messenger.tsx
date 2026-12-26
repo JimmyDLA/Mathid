@@ -4,6 +4,7 @@ import type { RootScreenProps } from '@/navigation/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -22,6 +23,7 @@ import { TactilePressable } from '@/components/molecules';
 import { SafeScreen } from '@/components/templates';
 
 import { MESSENGER_WS_URL } from '@/config/messenger';
+import { clearBadge, requestBadgePermission } from '@/native/pushNotifications';
 
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 8000;
@@ -72,6 +74,8 @@ export const Messenger = ({
   const shouldReconnect = useRef(true);
   const connectionId = useRef(0);
   const listRef = useRef<FlatList<ChatMessage>>(null);
+  const pushTokenRef = useRef<null | string>(null);
+  const authenticatedRef = useRef(false);
 
   const clearReconnect = useCallback(() => {
     if (reconnectTimer.current) {
@@ -80,12 +84,22 @@ export const Messenger = ({
     }
   }, []);
 
+  const sendRegisterPush = useCallback(() => {
+    const token = pushTokenRef.current;
+    const socket = socketRef.current;
+    if (!token || !authenticatedRef.current || !socket) {
+      return;
+    }
+    socket.send(JSON.stringify({ token, type: 'register_push' }));
+  }, []);
+
   const connect = useCallback(() => {
     if (!pin) {
       return;
     }
 
     clearReconnect();
+    authenticatedRef.current = false;
     const previous = socketRef.current;
     socketRef.current = undefined;
     previous?.close();
@@ -114,9 +128,11 @@ export const Messenger = ({
 
       if (payload.type === 'auth_ok') {
         reconnectAttempt.current = 0;
+        authenticatedRef.current = true;
         setRole(payload.role);
         setMessages(payload.history);
         setStatus('connected');
+        sendRegisterPush();
         return;
       }
 
@@ -127,6 +143,7 @@ export const Messenger = ({
           }
           return [...current, payload.message].slice(-200);
         });
+        void clearBadge();
         return;
       }
 
@@ -155,6 +172,7 @@ export const Messenger = ({
       if (socketRef.current === socket) {
         socketRef.current = undefined;
       }
+      authenticatedRef.current = false;
       if (!shouldReconnect.current) {
         setStatus('offline');
         return;
@@ -170,7 +188,7 @@ export const Messenger = ({
         connect();
       }, delay);
     };
-  }, [clearReconnect, pin]);
+  }, [clearReconnect, pin, sendRegisterPush]);
 
   useEffect(() => {
     if (!pin) {
@@ -179,16 +197,32 @@ export const Messenger = ({
     }
 
     shouldReconnect.current = true;
+    void clearBadge();
+    void requestBadgePermission().then((token) => {
+      if (!token) {
+        return;
+      }
+      pushTokenRef.current = token;
+      sendRegisterPush();
+    });
     connect();
+
+    const appState = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void clearBadge();
+      }
+    });
 
     return () => {
       shouldReconnect.current = false;
       connectionId.current += 1;
+      authenticatedRef.current = false;
       clearReconnect();
       socketRef.current?.close();
       socketRef.current = undefined;
+      appState.remove();
     };
-  }, [clearReconnect, connect, navigation, pin]);
+  }, [clearReconnect, connect, navigation, pin, sendRegisterPush]);
 
   useEffect(() => {
     if (messages.length === 0) {

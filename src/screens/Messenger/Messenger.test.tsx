@@ -1,10 +1,21 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 
 import TestAppWrapper from '@/../__mocks__/TestAppWrapper';
 import { MESSENGER_WS_URL } from '@/config/messenger';
+import { clearBadge, requestBadgePermission } from '@/native/pushNotifications';
 
 import { Messenger } from './Messenger';
+
+jest.mock('@/native/pushNotifications', () => ({
+  clearBadge: jest.fn(() => Promise.resolve()),
+  requestBadgePermission: jest.fn(() => Promise.resolve('ab'.repeat(32))),
+}));
+
+const mockedClearBadge = clearBadge as jest.MockedFunction<typeof clearBadge>;
+const mockedRequestBadgePermission =
+  requestBadgePermission as jest.MockedFunction<typeof requestBadgePermission>;
+const PUSH_TOKEN = 'ab'.repeat(32);
 
 type Listener = ((event?: { data?: string }) => void) | null;
 
@@ -68,6 +79,9 @@ describe('Messenger screen', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     navigation.goBack.mockClear();
+    mockedClearBadge.mockClear();
+    mockedRequestBadgePermission.mockClear();
+    mockedRequestBadgePermission.mockResolvedValue(PUSH_TOKEN);
     MockWebSocket.instances = [];
     global.WebSocket = MockWebSocket as unknown as typeof WebSocket;
   });
@@ -222,5 +236,87 @@ describe('Messenger screen', () => {
     });
     expect(screen.queryByText('Hi kiddo')).toBeNull();
     expect(screen.getByText('No messages yet')).toBeTruthy();
+  });
+
+  test('clears the badge and registers the APNs token after authentication', async () => {
+    renderMessenger('0405', 'dad');
+    const socket = MockWebSocket.instances[0];
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mockedClearBadge).toHaveBeenCalled();
+    expect(mockedRequestBadgePermission).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      socket?.open();
+      socket?.receive({
+        history: [],
+        role: 'dad',
+        type: 'auth_ok',
+      });
+    });
+
+    expect(socket?.sent).toContain(
+      JSON.stringify({ token: PUSH_TOKEN, type: 'register_push' }),
+    );
+  });
+
+  test('clears the badge when a message arrives while the messenger is open', async () => {
+    renderMessenger('0504', 'daughter');
+    const socket = MockWebSocket.instances[0];
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    mockedClearBadge.mockClear();
+
+    act(() => {
+      socket?.open();
+      socket?.receive({
+        history: [],
+        role: 'daughter',
+        type: 'auth_ok',
+      });
+      socket?.receive({
+        message: {
+          id: 'push-1',
+          sender: 'dad',
+          text: 'On my way',
+          timestamp: Date.now(),
+        },
+        type: 'message',
+      });
+    });
+
+    expect(mockedClearBadge).toHaveBeenCalled();
+    expect(screen.getByText('On my way')).toBeTruthy();
+  });
+
+  test('clears the badge when the app returns to the foreground', async () => {
+    const listeners: Array<(state: string) => void> = [];
+    const addEventListener = jest
+      .spyOn(AppState, 'addEventListener')
+      .mockImplementation((_event, handler) => {
+        listeners.push(handler as (state: string) => void);
+        return { remove: jest.fn() };
+      });
+
+    renderMessenger();
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    mockedClearBadge.mockClear();
+
+    act(() => {
+      for (const listener of listeners) {
+        listener('active');
+      }
+    });
+
+    expect(mockedClearBadge).toHaveBeenCalled();
+    addEventListener.mockRestore();
   });
 });

@@ -11,6 +11,8 @@
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EE2CA45674006654EF /* SceneDelegate.swift */; };
+		A1B2C3D41E5F60718293A4B3 /* MathidPushNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D41E5F60718293A4B2 /* MathidPushNotifications.swift */; };
+		A1B2C3D41E5F60718293A4B5 /* MathidPushNotifications.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D41E5F60718293A4B4 /* MathidPushNotifications.m */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		F571B3882BD7A3F80014213C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = F571B3872BD7A3F80014213C /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
@@ -24,6 +26,10 @@
 		5DCACB8F33CDC322A6C60F78 /* libPods-Mathid.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-Mathid.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = Mathid/AppDelegate.swift; sourceTree = "<group>"; };
 		761780EE2CA45674006654EF /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = Mathid/SceneDelegate.swift; sourceTree = "<group>"; };
+		A1B2C3D41E5F60718293A4B1 /* Mathid.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = Mathid.entitlements; path = Mathid/Mathid.entitlements; sourceTree = "<group>"; };
+		A1B2C3D41E5F60718293A4B2 /* MathidPushNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MathidPushNotifications.swift; path = Mathid/MathidPushNotifications.swift; sourceTree = "<group>"; };
+		A1B2C3D41E5F60718293A4B4 /* MathidPushNotifications.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = MathidPushNotifications.m; path = Mathid/MathidPushNotifications.m; sourceTree = "<group>"; };
+		A1B2C3D41E5F60718293A4B6 /* Mathid-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "Mathid-Bridging-Header.h"; path = "Mathid/Mathid-Bridging-Header.h"; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = Mathid/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F571B3872BD7A3F80014213C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = Mathid/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -47,6 +53,10 @@
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
 				761780EE2CA45674006654EF /* SceneDelegate.swift */,
+				A1B2C3D41E5F60718293A4B2 /* MathidPushNotifications.swift */,
+				A1B2C3D41E5F60718293A4B4 /* MathidPushNotifications.m */,
+				A1B2C3D41E5F60718293A4B6 /* Mathid-Bridging-Header.h */,
+				A1B2C3D41E5F60718293A4B1 /* Mathid.entitlements */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				F571B3872BD7A3F80014213C /* PrivacyInfo.xcprivacy */,
@@ -251,6 +261,8 @@
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */,
+				A1B2C3D41E5F60718293A4B3 /* MathidPushNotifications.swift in Sources */,
+				A1B2C3D41E5F60718293A4B5 /* MathidPushNotifications.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -263,6 +275,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Mathid/Mathid.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 34YN68LP5U;
@@ -282,6 +295,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = tcm.app.mathid;
 				PRODUCT_NAME = Mathid;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OBJC_BRIDGING_HEADER = "Mathid/Mathid-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -295,6 +309,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Mathid/Mathid.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 34YN68LP5U;
@@ -313,6 +328,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = tcm.app.mathid;
 				PRODUCT_NAME = Mathid;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OBJC_BRIDGING_HEADER = "Mathid/Mathid-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VERSIONING_SYSTEM = "apple-generic";

@@ -3,6 +3,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer, type Server } from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 
+import { createApnsSender, type ApnsSender } from './apns.js';
+
 export const MAX_MESSAGES = 200;
 export const MAX_TEXT_LENGTH = 1000;
 export const AUTH_TIMEOUT_MS = 10_000;
@@ -17,6 +19,7 @@ export type ChatMessage = {
 };
 
 export type ChatServerOptions = {
+  apnsSender?: ApnsSender;
   dadPin?: string;
   daughterPin?: string;
   host?: string;
@@ -31,6 +34,7 @@ type ClientState = {
 
 const DEFAULT_DAD_PIN = '0405';
 const DEFAULT_DAUGHTER_PIN = '0504';
+const HEX_TOKEN = /^[0-9a-fA-F]{32,200}$/;
 
 function sendJson(socket: WebSocket, payload: unknown) {
   if (socket.readyState === WebSocket.OPEN) {
@@ -53,6 +57,8 @@ export function createChatServer(options: ChatServerOptions = {}) {
     options.daughterPin ?? process.env.DAUGHTER_PIN ?? DEFAULT_DAUGHTER_PIN;
   const messages: ChatMessage[] = [];
   const clients = new Map<WebSocket, ClientState>();
+  const pushTokens = new Map<Role, string>();
+  const apnsSender = options.apnsSender ?? createApnsSender();
 
   const resolveRole = (pin: string): Role | undefined => {
     if (pin === dadPin) {
@@ -82,6 +88,40 @@ export function createChatServer(options: ChatServerOptions = {}) {
   const reject = (socket: WebSocket, code: string, message: string) => {
     sendJson(socket, { code, message, type: 'error' });
     socket.close(4001, message);
+  };
+
+  const otherRole = (role: Role): Role => (role === 'dad' ? 'daughter' : 'dad');
+
+  const isRoleConnected = (role: Role) => {
+    for (const state of clients.values()) {
+      if (state.authenticated && state.role === role) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const notifyOfflineRecipient = (sender: Role) => {
+    const recipient = otherRole(sender);
+    if (isRoleConnected(recipient)) {
+      return;
+    }
+
+    const token = pushTokens.get(recipient);
+    if (!token) {
+      return;
+    }
+
+    void apnsSender
+      .sendBadge(token)
+      .then((result) => {
+        if (result.evict && pushTokens.get(recipient) === token) {
+          pushTokens.delete(recipient);
+        }
+      })
+      .catch(() => {
+        // Push delivery must never affect chat.
+      });
   };
 
   const httpServer = createServer(
@@ -150,6 +190,22 @@ export function createChatServer(options: ChatServerOptions = {}) {
         return;
       }
 
+      if (payload.type === 'register_push') {
+        if (typeof payload.token !== 'string' || !HEX_TOKEN.test(payload.token)) {
+          sendJson(socket, {
+            code: 'invalid_payload',
+            message: 'Expected a hex APNs device token',
+            type: 'error',
+          });
+          return;
+        }
+
+        if (state.role) {
+          pushTokens.set(state.role, payload.token.toLowerCase());
+        }
+        return;
+      }
+
       if (payload.type === 'reset' || payload.type === 'clear') {
         if (state.role !== 'dad') {
           sendJson(socket, {
@@ -201,6 +257,7 @@ export function createChatServer(options: ChatServerOptions = {}) {
       };
       remember(message);
       broadcast({ message, type: 'message' });
+      notifyOfflineRecipient(message.sender);
     });
 
     socket.on('close', () => {
@@ -243,6 +300,7 @@ export function createChatServer(options: ChatServerOptions = {}) {
   return {
     close,
     getMessages: () => messages.slice(),
+    getPushToken: (role: Role) => pushTokens.get(role),
     httpServer,
     listen,
     wss,
