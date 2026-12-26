@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { colors } from '@/theme/color';
+import { usePracticeLayout } from '@/theme/hooks/usePracticeLayout';
 import { roundedText } from '@/theme/playful';
 import { Paths } from '@/navigation/paths';
 
@@ -49,9 +50,8 @@ const displayOperator = (sign: string) => {
 };
 
 export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
-  const { height, width } = useWindowDimensions();
-  const isTablet = width >= 768;
-  const isCompact = !isTablet && height < 860;
+  const { width } = useWindowDimensions();
+  const layout = usePracticeLayout();
   const {
     clearMiniGameReward,
     state: { level, operators, practice },
@@ -90,10 +90,6 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
     undefined,
   );
   const badgePulse = useSharedValue(1);
-  const cardWidth = Math.min(
-    width - (isTablet ? 120 : 40),
-    isTablet ? 520 : 360,
-  );
 
   const persistSession = useCallback(
     (next: {
@@ -309,9 +305,9 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
         style={{
           alignItems: 'center',
           flex: 1,
-          paddingBottom: isTablet ? 28 : 10,
-          paddingHorizontal: isTablet ? 32 : 16,
-          paddingTop: isTablet ? 12 : 4,
+          paddingBottom: layout.paddingBottom,
+          paddingHorizontal: layout.paddingHorizontal,
+          paddingTop: layout.paddingTop,
         }}
       >
         <View
@@ -319,7 +315,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
             alignItems: 'center',
             flexDirection: 'row',
             justifyContent: 'space-between',
-            marginBottom: isTablet ? 24 : 12,
+            marginBottom: layout.headerMarginBottom,
             width: '100%',
           }}
         >
@@ -331,16 +327,16 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
               borderColor: colors.cardBorder,
               borderRadius: 26,
               borderWidth: 2,
-              height: isTablet ? 56 : 48,
+              height: layout.backButtonSize,
               justifyContent: 'center',
-              width: isTablet ? 56 : 48,
+              width: layout.backButtonSize,
             }}
             lipColor={colors.backLip}
             onPress={() => navigation.goBack()}
             style={{ borderRadius: 26 }}
             testID="back-button"
           >
-            <ChevronLeftIcon color={colors.ink} size={isTablet ? 26 : 22} />
+            <ChevronLeftIcon color={colors.ink} size={layout.backIconSize} />
           </TactilePressable>
 
           <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -358,21 +354,21 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                   borderRadius: 22,
                   flexDirection: 'row',
                   gap: 6,
-                  minWidth: isTablet ? 92 : 78,
+                  minWidth: layout.badgeMinWidth,
                   paddingHorizontal: 12,
                   paddingVertical: 8,
                 }}
               >
                 <TrophyIcon
                   color={colors.trophyText}
-                  size={isTablet ? 24 : 20}
+                  size={layout.badgeIconSize}
                 />
                 <Text
                   style={[
                     roundedText,
                     {
                       color: colors.trophyText,
-                      fontSize: isTablet ? 24 : 20,
+                      fontSize: layout.badgeFontSize,
                       fontWeight: '800',
                     },
                   ]}
@@ -428,7 +424,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                     borderRadius: 22,
                     flexDirection: 'row',
                     gap: 6,
-                    minWidth: isTablet ? 92 : 78,
+                    minWidth: layout.badgeMinWidth,
                     paddingHorizontal: 12,
                     paddingVertical: 8,
                   }}
@@ -436,14 +432,14 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                   <StarIcon
                     color={colors.starText}
                     filled
-                    size={isTablet ? 24 : 20}
+                    size={layout.badgeIconSize}
                   />
                   <Text
                     style={[
                       roundedText,
                       {
                         color: colors.starText,
-                        fontSize: isTablet ? 24 : 20,
+                        fontSize: layout.badgeFontSize,
                         fontWeight: '800',
                       },
                     ]}
@@ -475,9 +471,9 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
           style={{
             backgroundColor: colors.cardLip,
             borderRadius: 32,
-            marginBottom: isTablet ? 28 : 14,
+            marginBottom: layout.cardMarginBottom,
             paddingBottom: 6,
-            width: cardWidth,
+            width: layout.cardWidth,
           }}
         >
           <View
@@ -491,9 +487,9 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                     : colors.cardBorder,
               borderRadius: 32,
               borderWidth: 2,
-              paddingBottom: isTablet ? 24 : isCompact ? 14 : 18,
-              paddingHorizontal: isTablet ? 28 : 22,
-              paddingTop: isTablet ? 22 : isCompact ? 12 : 16,
+              paddingBottom: layout.cardPaddingBottom,
+              paddingHorizontal: layout.cardPaddingHorizontal,
+              paddingTop: layout.cardPaddingTop,
             }}
           >
             <Text
@@ -501,7 +497,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                 roundedText,
                 {
                   color: colors.easy,
-                  fontSize: isTablet ? 108 : isCompact ? 68 : 80,
+                  fontSize: layout.numberFontSize,
                   fontWeight: '800',
                   textAlign: 'center',
                 },
@@ -515,10 +511,10 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                 roundedText,
                 {
                   color: colors.hard,
-                  fontSize: isTablet ? 72 : isCompact ? 44 : 52,
+                  fontSize: layout.operatorFontSize,
                   fontWeight: '800',
-                  marginTop: isTablet ? -8 : -6,
-                  paddingLeft: isTablet ? 28 : 18,
+                  marginTop: layout.operatorMarginTop,
+                  paddingLeft: layout.operatorPaddingLeft,
                 },
               ]}
               testID="problem-operator"
@@ -530,9 +526,9 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                 roundedText,
                 {
                   color: colors.medium,
-                  fontSize: isTablet ? 108 : isCompact ? 68 : 80,
+                  fontSize: layout.numberFontSize,
                   fontWeight: '800',
-                  marginTop: isTablet ? -12 : -10,
+                  marginTop: layout.numberMarginTop,
                   textAlign: 'center',
                 },
               ]}
@@ -545,9 +541,9 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                 alignSelf: 'center',
                 backgroundColor: colors.yellow,
                 borderRadius: 8,
-                height: isTablet ? 12 : 10,
-                marginBottom: isTablet ? 18 : 14,
-                marginTop: isTablet ? 8 : 4,
+                height: layout.barHeight,
+                marginBottom: layout.barMarginBottom,
+                marginTop: layout.barMarginTop,
                 width: '86%',
               }}
             />
@@ -560,7 +556,7 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                 borderStyle: 'dashed',
                 borderWidth: 2,
                 justifyContent: 'center',
-                minHeight: isTablet ? 72 : 58,
+                minHeight: layout.answerMinHeight,
                 paddingHorizontal: 12,
               }}
             >
@@ -569,9 +565,9 @@ export const Problem = ({ navigation }: RootScreenProps<Paths.Problem>) => {
                   roundedText,
                   {
                     color: colors.keyText,
-                    fontSize: isTablet ? 40 : 32,
+                    fontSize: layout.answerFontSize,
                     fontWeight: '800',
-                    minHeight: isTablet ? 48 : 38,
+                    minHeight: layout.answerTextMinHeight,
                   },
                 ]}
                 testID="answer-text"

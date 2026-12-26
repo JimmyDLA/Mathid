@@ -1,6 +1,7 @@
-import { Text, useWindowDimensions } from 'react-native';
+import { Text } from 'react-native';
 
 import { colors } from '@/theme/color';
+import { usePracticeLayout } from '@/theme/hooks/usePracticeLayout';
 import { roundedText, tactileLip } from '@/theme/playful';
 
 import {
@@ -15,10 +16,8 @@ type Props = {
 };
 
 export const Key = ({ item, onKeyPress }: Props) => {
-  const { height, width } = useWindowDimensions();
-  const isTablet = width >= 768;
-  const isCompact = !isTablet && height < 860;
-  const size = isTablet ? 108 : isCompact ? 70 : 78;
+  const { keyCheckIconSize, keyDeleteIconSize, keyFontSize, keySize } =
+    usePracticeLayout();
   const isDelete = item === 'del';
   const isCheck = item === 'check';
   const faceColor = isDelete
@@ -46,9 +45,9 @@ export const Key = ({ item, onKeyPress }: Props) => {
             : colors.cardBorder,
         borderRadius: 22,
         borderWidth: 2,
-        height: size,
+        height: keySize,
         justifyContent: 'center',
-        width: size,
+        width: keySize,
       }}
       lipColor={lipColor}
       lipSize={tactileLip}
@@ -57,22 +56,16 @@ export const Key = ({ item, onKeyPress }: Props) => {
       testID={`key-${item}`}
     >
       {isDelete ? (
-        <BackspaceIcon
-          color={colors.peachIcon}
-          size={isTablet ? 36 : isCompact ? 26 : 30}
-        />
+        <BackspaceIcon color={colors.peachIcon} size={keyDeleteIconSize} />
       ) : isCheck ? (
-        <CheckIcon
-          color={colors.white}
-          size={isTablet ? 38 : isCompact ? 28 : 32}
-        />
+        <CheckIcon color={colors.white} size={keyCheckIconSize} />
       ) : (
         <Text
           style={[
             roundedText,
             {
               color: colors.keyText,
-              fontSize: isTablet ? 40 : isCompact ? 28 : 32,
+              fontSize: keyFontSize,
               fontWeight: '800',
             },
           ]}

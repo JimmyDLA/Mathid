@@ -1,4 +1,6 @@
-import { useWindowDimensions, View } from 'react-native';
+import { View } from 'react-native';
+
+import { usePracticeLayout } from '@/theme/hooks/usePracticeLayout';
 
 import { Key } from '@/components/molecules';
 
@@ -7,11 +9,7 @@ type Props = {
 };
 
 export const Keypad = ({ onKeyPress }: Props) => {
-  const { height, width } = useWindowDimensions();
-  const isTablet = width >= 768;
-  const isCompact = !isTablet && height < 860;
-  const keySize = isTablet ? 108 : isCompact ? 70 : 78;
-  const gap = isTablet ? 22 : isCompact ? 12 : 14;
+  const { keyGap, keySize } = usePracticeLayout();
 
   return (
     <View
@@ -19,9 +17,9 @@ export const Keypad = ({ onKeyPress }: Props) => {
         alignItems: 'center',
         flexDirection: 'row',
         flexWrap: 'wrap',
-        gap,
+        gap: keyGap,
         justifyContent: 'center',
-        width: keySize * 3 + gap * 2,
+        width: keySize * 3 + keyGap * 2,
       }}
     >
       <Key item={1} onKeyPress={onKeyPress} />
