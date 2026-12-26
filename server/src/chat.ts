@@ -150,6 +150,21 @@ export function createChatServer(options: ChatServerOptions = {}) {
         return;
       }
 
+      if (payload.type === 'reset' || payload.type === 'clear') {
+        if (state.role !== 'dad') {
+          sendJson(socket, {
+            code: 'forbidden',
+            message: 'Only Dad can reset the conversation',
+            type: 'error',
+          });
+          return;
+        }
+
+        messages.splice(0, messages.length);
+        broadcast({ type: 'reset' });
+        return;
+      }
+
       if (payload.type !== 'message' || typeof payload.text !== 'string') {
         sendJson(socket, {
           code: 'invalid_payload',

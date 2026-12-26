@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 
 import TestAppWrapper from '@/../__mocks__/TestAppWrapper';
 import { MESSENGER_WS_URL } from '@/config/messenger';
@@ -141,5 +142,85 @@ describe('Messenger screen', () => {
 
     fireEvent.press(screen.getByTestId('messenger-back-button'));
     expect(navigation.goBack).toHaveBeenCalled();
+  });
+
+  test('shows Reset only for Dad after authentication', () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    renderMessenger('0405', 'dad');
+    const socket = MockWebSocket.instances[0];
+
+    expect(screen.queryByTestId('messenger-reset-button')).toBeNull();
+
+    act(() => {
+      socket?.open();
+      socket?.receive({
+        history: [
+          {
+            id: '1',
+            sender: 'daughter',
+            text: 'Hi Dad',
+            timestamp: Date.now(),
+          },
+        ],
+        role: 'dad',
+        type: 'auth_ok',
+      });
+    });
+
+    expect(screen.getByTestId('messenger-reset-button')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('messenger-reset-button'));
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Reset conversation?',
+      undefined,
+      expect.arrayContaining([
+        expect.objectContaining({ style: 'cancel', text: 'Cancel' }),
+        expect.objectContaining({ style: 'destructive', text: 'Reset' }),
+      ]),
+    );
+
+    const buttons = alertSpy.mock.calls[0]?.[2];
+    const resetAction = buttons?.find((button) => button.text === 'Reset');
+    act(() => {
+      resetAction?.onPress?.();
+    });
+    expect(socket?.sent.at(-1)).toBe(JSON.stringify({ type: 'reset' }));
+
+    act(() => {
+      socket?.receive({ type: 'reset' });
+    });
+    expect(screen.queryByText('Hi Dad')).toBeNull();
+    expect(screen.getByText('No messages yet')).toBeTruthy();
+    alertSpy.mockRestore();
+  });
+
+  test('hides Reset for Daughter and still clears on a reset event', () => {
+    renderMessenger('0504', 'daughter');
+    const socket = MockWebSocket.instances[0];
+
+    act(() => {
+      socket?.open();
+      socket?.receive({
+        history: [
+          {
+            id: '2',
+            sender: 'dad',
+            text: 'Hi kiddo',
+            timestamp: Date.now(),
+          },
+        ],
+        role: 'daughter',
+        type: 'auth_ok',
+      });
+    });
+
+    expect(screen.queryByTestId('messenger-reset-button')).toBeNull();
+    expect(screen.getByText('Hi kiddo')).toBeTruthy();
+
+    act(() => {
+      socket?.receive({ type: 'reset' });
+    });
+    expect(screen.queryByText('Hi kiddo')).toBeNull();
+    expect(screen.getByText('No messages yet')).toBeTruthy();
   });
 });

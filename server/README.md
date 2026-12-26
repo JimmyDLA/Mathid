@@ -39,3 +39,4 @@ Railway uses the `build` and `start` scripts in this folder (`tsc`, then `node d
 3. On success the server replies with `{ "type": "auth_ok", "role": "dad" | "daughter", "history": [...] }` and later `{ "type": "message", "message": { ... } }` broadcasts.
 4. Invalid PINs and unauthenticated sends receive `{ "type": "error", ... }` and the socket is closed.
 5. Authenticated clients send `{ "type": "message", "text": "Hello" }`.
+6. Dad can send `{ "type": "reset" }` to empty the conversation. The server broadcasts `{ "type": "reset" }` to every authenticated client. Daughter reset requests receive `{ "type": "error", "code": "forbidden" }` and history is left unchanged.

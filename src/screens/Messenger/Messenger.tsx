@@ -3,6 +3,7 @@ import type { RootScreenProps } from '@/navigation/types';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -129,6 +130,11 @@ export const Messenger = ({
         return;
       }
 
+      if (payload.type === 'reset') {
+        setMessages([]);
+        return;
+      }
+
       if (payload.type === 'error' && payload.code === 'invalid_pin') {
         shouldReconnect.current = false;
         setStatus('offline');
@@ -200,6 +206,25 @@ export const Messenger = ({
     socket.send(JSON.stringify({ text, type: 'message' }));
     setDraft('');
   };
+
+  const confirmReset = () => {
+    Alert.alert('Reset conversation?', undefined, [
+      { style: 'cancel', text: 'Cancel' },
+      {
+        onPress: () => {
+          const socket = socketRef.current;
+          if (status !== 'connected' || !socket || role !== 'dad') {
+            return;
+          }
+          socket.send(JSON.stringify({ type: 'reset' }));
+        },
+        style: 'destructive',
+        text: 'Reset',
+      },
+    ]);
+  };
+
+  const canReset = role === 'dad' && status === 'connected';
 
   const contentWidth = Math.min(
     width - (isTablet ? 80 : 24),
@@ -295,7 +320,41 @@ export const Messenger = ({
               </View>
             </View>
 
-            <View style={{ width: isTablet ? 56 : 48 }} />
+            {canReset ? (
+              <TactilePressable
+                accessibilityLabel="Reset"
+                faceStyle={{
+                  alignItems: 'center',
+                  backgroundColor: colors.white,
+                  borderColor: colors.cardBorder,
+                  borderRadius: 18,
+                  borderWidth: 2,
+                  height: isTablet ? 56 : 48,
+                  justifyContent: 'center',
+                  minWidth: isTablet ? 84 : 72,
+                  paddingHorizontal: 12,
+                }}
+                lipColor={colors.veryHardLip}
+                onPress={confirmReset}
+                style={{ borderRadius: 18 }}
+                testID="messenger-reset-button"
+              >
+                <Text
+                  style={[
+                    roundedText,
+                    {
+                      color: colors.veryHard,
+                      fontSize: isTablet ? 16 : 14,
+                      fontWeight: '800',
+                    },
+                  ]}
+                >
+                  Reset
+                </Text>
+              </TactilePressable>
+            ) : (
+              <View style={{ width: isTablet ? 56 : 48 }} />
+            )}
           </View>
 
           <View

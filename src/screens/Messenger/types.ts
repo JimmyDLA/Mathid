@@ -20,6 +20,9 @@ export type ServerEvent =
       type: 'message';
     }
   | {
+      type: 'reset';
+    }
+  | {
       code: string;
       message: string;
       type: 'error';

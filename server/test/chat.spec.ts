@@ -191,4 +191,77 @@ describe('mathid messenger server', () => {
     historyClient.socket.close();
     await isolated.close();
   });
+
+  test('lets Dad reset the conversation and broadcasts the wipe', async () => {
+    const isolated = createChatServer({
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const dad = await authenticate(listening.port, '0405');
+    const daughter = await authenticate(listening.port, '0504');
+
+    const dadMessage = waitForMessage(dad.socket);
+    const daughterMessage = waitForMessage(daughter.socket);
+    dad.socket.send(JSON.stringify({ text: 'Keep this?', type: 'message' }));
+    await dadMessage;
+    await daughterMessage;
+    assert.equal(isolated.getMessages().length, 1);
+
+    const dadReset = waitForMessage(dad.socket);
+    const daughterReset = waitForMessage(daughter.socket);
+    dad.socket.send(JSON.stringify({ type: 'reset' }));
+
+    const dadEvent = await dadReset;
+    const daughterEvent = await daughterReset;
+    assert.equal(dadEvent.type, 'reset');
+    assert.equal(daughterEvent.type, 'reset');
+    assert.equal(isolated.getMessages().length, 0);
+
+    const later = await authenticate(listening.port, '0504');
+    assert.deepEqual(later.reply.history, []);
+
+    dad.socket.close();
+    daughter.socket.close();
+    later.socket.close();
+    await isolated.close();
+  });
+
+  test('rejects a Daughter reset and leaves history intact', async () => {
+    const isolated = createChatServer({
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const dad = await authenticate(listening.port, '0405');
+    const daughter = await authenticate(listening.port, '0504');
+
+    const dadMessage = waitForMessage(dad.socket);
+    const daughterMessage = waitForMessage(daughter.socket);
+    dad.socket.send(JSON.stringify({ text: 'Stay here', type: 'message' }));
+    await dadMessage;
+    await daughterMessage;
+
+    const forbidden = waitForMessage(daughter.socket);
+    daughter.socket.send(JSON.stringify({ type: 'reset' }));
+    const reply = await forbidden;
+    assert.equal(reply.type, 'error');
+    assert.equal(reply.code, 'forbidden');
+    assert.equal(isolated.getMessages().length, 1);
+    assert.equal(isolated.getMessages()[0]?.text, 'Stay here');
+
+    const later = await authenticate(listening.port, '0405');
+    const history = later.reply.history as ChatMessage[];
+    assert.equal(history.length, 1);
+    assert.equal(history[0]?.text, 'Stay here');
+
+    dad.socket.close();
+    daughter.socket.close();
+    later.socket.close();
+    await isolated.close();
+  });
 });
