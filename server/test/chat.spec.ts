@@ -4,6 +4,7 @@ import { WebSocket } from 'ws';
 
 import type { ApnsSendResult, ApnsSender } from '../src/apns.ts';
 import { createChatServer, MAX_MESSAGES, type ChatMessage } from '../src/chat.ts';
+import type { EmailAlertSender } from '../src/emailAlert.ts';
 
 type JsonMap = Record<string, unknown>;
 
@@ -74,6 +75,23 @@ async function waitFor(
       setTimeout(resolve, 10);
     });
   }
+}
+
+function createMockEmail(
+  result: { ok: boolean; reason?: string; status?: number } = {
+    ok: true,
+    status: 200,
+  },
+): EmailAlertSender & { texts: string[] } {
+  const texts: string[] = [];
+  return {
+    configured: true,
+    sendDaughterMessage: async (text: string) => {
+      texts.push(text);
+      return result;
+    },
+    texts,
+  };
 }
 
 function createMockApns(
@@ -492,6 +510,284 @@ describe('badge-only push notifications', () => {
     await waitFor(() => isolated.getPushToken('dad') === undefined);
     assert.deepEqual(apns.tokens, [dadToken]);
 
+    daughter.socket.close();
+    await isolated.close();
+  });
+});
+
+describe('message receipts', () => {
+  test('stores new messages as sent and includes status in history', async () => {
+    const isolated = createChatServer({
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const dad = await authenticate(listening.port, '0405');
+    const daughter = await authenticate(listening.port, '0504');
+
+    const dadIncoming = waitForMessage(dad.socket);
+    const daughterIncoming = waitForMessage(daughter.socket);
+    dad.socket.send(JSON.stringify({ text: 'Hi kiddo', type: 'message' }));
+    const dadEvent = await dadIncoming;
+    await daughterIncoming;
+
+    const message = dadEvent.message as ChatMessage;
+    assert.equal(message.status, 'sent');
+    assert.equal(isolated.getMessages()[0]?.status, 'sent');
+
+    const later = await authenticate(listening.port, '0504');
+    const history = later.reply.history as ChatMessage[];
+    assert.equal(history[0]?.status, 'sent');
+
+    dad.socket.close();
+    daughter.socket.close();
+    later.socket.close();
+    await isolated.close();
+  });
+
+  test('lets the recipient mark delivered then read and broadcasts updates', async () => {
+    const isolated = createChatServer({
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const dad = await authenticate(listening.port, '0405');
+    const daughter = await authenticate(listening.port, '0504');
+
+    const dadIncoming = waitForMessage(dad.socket);
+    const daughterIncoming = waitForMessage(daughter.socket);
+    dad.socket.send(JSON.stringify({ text: 'Pickup at 4', type: 'message' }));
+    const sent = (await dadIncoming).message as ChatMessage;
+    await daughterIncoming;
+
+    const dadDelivered = waitForMessage(dad.socket);
+    const daughterDelivered = waitForMessage(daughter.socket);
+    daughter.socket.send(
+      JSON.stringify({ id: sent.id, type: 'delivered' }),
+    );
+    const dadDeliveredEvent = await dadDelivered;
+    const daughterDeliveredEvent = await daughterDelivered;
+    assert.equal(dadDeliveredEvent.type, 'status');
+    assert.deepEqual(dadDeliveredEvent.updates, [
+      { id: sent.id, status: 'delivered' },
+    ]);
+    assert.deepEqual(daughterDeliveredEvent.updates, [
+      { id: sent.id, status: 'delivered' },
+    ]);
+    assert.equal(isolated.getMessages()[0]?.status, 'delivered');
+
+    const dadRead = waitForMessage(dad.socket);
+    daughter.socket.send(JSON.stringify({ type: 'read', upToId: sent.id }));
+    const dadReadEvent = await dadRead;
+    assert.equal(dadReadEvent.type, 'status');
+    assert.deepEqual(dadReadEvent.updates, [{ id: sent.id, status: 'read' }]);
+    assert.equal(isolated.getMessages()[0]?.status, 'read');
+
+    dad.socket.close();
+    daughter.socket.close();
+    await isolated.close();
+  });
+
+  test('rejects a sender marking their own message read', async () => {
+    const isolated = createChatServer({
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const dad = await authenticate(listening.port, '0405');
+    const daughter = await authenticate(listening.port, '0504');
+
+    const dadIncoming = waitForMessage(dad.socket);
+    const daughterIncoming = waitForMessage(daughter.socket);
+    dad.socket.send(JSON.stringify({ text: 'Mine', type: 'message' }));
+    const sent = (await dadIncoming).message as ChatMessage;
+    await daughterIncoming;
+
+    const forbidden = waitForMessage(dad.socket);
+    dad.socket.send(JSON.stringify({ id: sent.id, type: 'read' }));
+    const reply = await forbidden;
+    assert.equal(reply.type, 'error');
+    assert.equal(reply.code, 'forbidden');
+    assert.equal(isolated.getMessages()[0]?.status, 'sent');
+
+    dad.socket.close();
+    daughter.socket.close();
+    await isolated.close();
+  });
+
+  test('only moves status forward', async () => {
+    const isolated = createChatServer({
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const dad = await authenticate(listening.port, '0405');
+    const daughter = await authenticate(listening.port, '0504');
+
+    const dadIncoming = waitForMessage(dad.socket);
+    const daughterIncoming = waitForMessage(daughter.socket);
+    dad.socket.send(JSON.stringify({ text: 'Stay read', type: 'message' }));
+    const sent = (await dadIncoming).message as ChatMessage;
+    await daughterIncoming;
+
+    const dadRead = waitForMessage(dad.socket);
+    daughter.socket.send(JSON.stringify({ id: sent.id, type: 'read' }));
+    await dadRead;
+    assert.equal(isolated.getMessages()[0]?.status, 'read');
+
+    daughter.socket.send(JSON.stringify({ id: sent.id, type: 'delivered' }));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    assert.equal(isolated.getMessages()[0]?.status, 'read');
+
+    dad.socket.close();
+    daughter.socket.close();
+    await isolated.close();
+  });
+
+  test('clears receipt state when Dad resets the conversation', async () => {
+    const isolated = createChatServer({
+      dadPin: '0405',
+      daughterPin: '0504',
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const dad = await authenticate(listening.port, '0405');
+    const daughter = await authenticate(listening.port, '0504');
+
+    const dadIncoming = waitForMessage(dad.socket);
+    const daughterIncoming = waitForMessage(daughter.socket);
+    dad.socket.send(JSON.stringify({ text: 'Clear me', type: 'message' }));
+    const sent = (await dadIncoming).message as ChatMessage;
+    await daughterIncoming;
+
+    const readEvent = waitForMessage(dad.socket);
+    daughter.socket.send(JSON.stringify({ id: sent.id, type: 'read' }));
+    await readEvent;
+
+    const dadReset = waitForMessage(dad.socket);
+    const daughterReset = waitForMessage(daughter.socket);
+    dad.socket.send(JSON.stringify({ type: 'reset' }));
+    await dadReset;
+    await daughterReset;
+    assert.equal(isolated.getMessages().length, 0);
+
+    dad.socket.close();
+    daughter.socket.close();
+    await isolated.close();
+  });
+});
+
+describe('daughter email alerts', () => {
+  test('sends an email when Daughter stores a message', async () => {
+    const email = createMockEmail();
+    const isolated = createChatServer({
+      dadPin: '0405',
+      daughterPin: '0504',
+      emailAlertSender: email,
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const daughter = await authenticate(listening.port, '0504');
+    const incoming = waitForMessage(daughter.socket);
+    daughter.socket.send(
+      JSON.stringify({ text: 'Can you pick me up?', type: 'message' }),
+    );
+    await incoming;
+    await waitFor(() => email.texts.length === 1);
+    assert.deepEqual(email.texts, ['Can you pick me up?']);
+
+    daughter.socket.close();
+    await isolated.close();
+  });
+
+  test('does not email when Dad sends a message', async () => {
+    const email = createMockEmail();
+    const isolated = createChatServer({
+      dadPin: '0405',
+      daughterPin: '0504',
+      emailAlertSender: email,
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const dad = await authenticate(listening.port, '0405');
+    const incoming = waitForMessage(dad.socket);
+    dad.socket.send(JSON.stringify({ text: 'On my way', type: 'message' }));
+    await incoming;
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    assert.deepEqual(email.texts, []);
+
+    dad.socket.close();
+    await isolated.close();
+  });
+
+  test('no-ops email when the sender is unconfigured', async () => {
+    const isolated = createChatServer({
+      dadPin: '0405',
+      daughterPin: '0504',
+      emailAlertSender: {
+        configured: false,
+        sendDaughterMessage: async () => ({ ok: false, reason: 'unconfigured' }),
+      },
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const daughter = await authenticate(listening.port, '0504');
+    const incoming = waitForMessage(daughter.socket);
+    daughter.socket.send(
+      JSON.stringify({ text: 'Still delivered', type: 'message' }),
+    );
+    const event = await incoming;
+    assert.equal(event.type, 'message');
+    assert.equal((event.message as ChatMessage).text, 'Still delivered');
+
+    daughter.socket.close();
+    await isolated.close();
+  });
+
+  test('keeps chat working when the email alert fails', async () => {
+    const isolated = createChatServer({
+      dadPin: '0405',
+      daughterPin: '0504',
+      emailAlertSender: {
+        configured: true,
+        sendDaughterMessage: async () => {
+          throw new Error('resend down');
+        },
+      },
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const listening = await isolated.listen(0);
+    const dad = await authenticate(listening.port, '0405');
+    const daughter = await authenticate(listening.port, '0504');
+    const dadIncoming = waitForMessage(dad.socket);
+    const daughterIncoming = waitForMessage(daughter.socket);
+    daughter.socket.send(
+      JSON.stringify({ text: 'Are you there?', type: 'message' }),
+    );
+    const dadEvent = await dadIncoming;
+    const daughterEvent = await daughterIncoming;
+    assert.equal(dadEvent.type, 'message');
+    assert.equal(daughterEvent.type, 'message');
+    assert.equal((dadEvent.message as ChatMessage).text, 'Are you there?');
+
+    dad.socket.close();
     daughter.socket.close();
     await isolated.close();
   });
