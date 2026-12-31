@@ -1,9 +1,11 @@
 import { createApnsSender } from './apns.js';
 import { createChatServer } from './chat.js';
+import { createEmailAlertSender } from './emailAlert.js';
 
 const port = Number(process.env.PORT ?? 8080);
 const apnsSender = createApnsSender();
-const chat = createChatServer({ apnsSender, port });
+const emailAlertSender = createEmailAlertSender();
+const chat = createChatServer({ apnsSender, emailAlertSender, port });
 
 chat
   .listen(port)

@@ -4,24 +4,36 @@ import { createServer, type Server } from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 
 import { createApnsSender, type ApnsSender } from './apns.js';
+import {
+  createEmailAlertSender,
+  type EmailAlertSender,
+} from './emailAlert.js';
 
 export const MAX_MESSAGES = 200;
 export const MAX_TEXT_LENGTH = 1000;
 export const AUTH_TIMEOUT_MS = 10_000;
 
 export type Role = 'dad' | 'daughter';
+export type MessageStatus = 'sent' | 'delivered' | 'read';
 
 export type ChatMessage = {
   id: string;
   sender: Role;
+  status: MessageStatus;
   text: string;
   timestamp: number;
+};
+
+export type StatusUpdate = {
+  id: string;
+  status: MessageStatus;
 };
 
 export type ChatServerOptions = {
   apnsSender?: ApnsSender;
   dadPin?: string;
   daughterPin?: string;
+  emailAlertSender?: EmailAlertSender;
   host?: string;
   port?: number;
 };
@@ -35,6 +47,11 @@ type ClientState = {
 const DEFAULT_DAD_PIN = '0405';
 const DEFAULT_DAUGHTER_PIN = '0504';
 const HEX_TOKEN = /^[0-9a-fA-F]{32,200}$/;
+const STATUS_RANK: Record<MessageStatus, number> = {
+  delivered: 1,
+  read: 2,
+  sent: 0,
+};
 
 function sendJson(socket: WebSocket, payload: unknown) {
   if (socket.readyState === WebSocket.OPEN) {
@@ -59,6 +76,7 @@ export function createChatServer(options: ChatServerOptions = {}) {
   const clients = new Map<WebSocket, ClientState>();
   const pushTokens = new Map<Role, string>();
   const apnsSender = options.apnsSender ?? createApnsSender();
+  const emailAlertSender = options.emailAlertSender ?? createEmailAlertSender();
 
   const resolveRole = (pin: string): Role | undefined => {
     if (pin === dadPin) {
@@ -122,6 +140,55 @@ export function createChatServer(options: ChatServerOptions = {}) {
       .catch(() => {
         // Push delivery must never affect chat.
       });
+  };
+
+  const notifyDaughterMessage = (text: string) => {
+    void emailAlertSender.sendDaughterMessage(text).catch(() => {
+      // Email alerts must never affect chat.
+    });
+  };
+
+  const applyStatus = (
+    targets: ChatMessage[],
+    nextStatus: MessageStatus,
+  ): StatusUpdate[] => {
+    const updates: StatusUpdate[] = [];
+    for (const message of targets) {
+      if (STATUS_RANK[nextStatus] <= STATUS_RANK[message.status]) {
+        continue;
+      }
+      message.status = nextStatus;
+      updates.push({ id: message.id, status: nextStatus });
+    }
+    return updates;
+  };
+
+  const resolveAckTargets = (
+    role: Role,
+    payload: Record<string, unknown>,
+  ): ChatMessage[] | 'forbidden' | 'invalid' => {
+    if (typeof payload.id === 'string') {
+      const message = messages.find((item) => item.id === payload.id);
+      if (!message) {
+        return [];
+      }
+      if (message.sender === role) {
+        return 'forbidden';
+      }
+      return [message];
+    }
+
+    if (typeof payload.upToId === 'string') {
+      const index = messages.findIndex((item) => item.id === payload.upToId);
+      if (index < 0) {
+        return [];
+      }
+      return messages
+        .slice(0, index + 1)
+        .filter((item) => item.sender !== role);
+    }
+
+    return 'invalid';
   };
 
   const httpServer = createServer(
@@ -221,6 +288,36 @@ export function createChatServer(options: ChatServerOptions = {}) {
         return;
       }
 
+      if (payload.type === 'delivered' || payload.type === 'read') {
+        if (!state.role) {
+          return;
+        }
+
+        const targets = resolveAckTargets(state.role, payload);
+        if (targets === 'invalid') {
+          sendJson(socket, {
+            code: 'invalid_payload',
+            message: 'Expected a message id or upToId',
+            type: 'error',
+          });
+          return;
+        }
+        if (targets === 'forbidden') {
+          sendJson(socket, {
+            code: 'forbidden',
+            message: 'Only the recipient can update message status',
+            type: 'error',
+          });
+          return;
+        }
+
+        const updates = applyStatus(targets, payload.type);
+        if (updates.length > 0) {
+          broadcast({ type: 'status', updates });
+        }
+        return;
+      }
+
       if (payload.type !== 'message' || typeof payload.text !== 'string') {
         sendJson(socket, {
           code: 'invalid_payload',
@@ -252,12 +349,16 @@ export function createChatServer(options: ChatServerOptions = {}) {
       const message: ChatMessage = {
         id: randomUUID(),
         sender: state.role ?? 'dad',
+        status: 'sent',
         text,
         timestamp: Date.now(),
       };
       remember(message);
       broadcast({ message, type: 'message' });
       notifyOfflineRecipient(message.sender);
+      if (message.sender === 'daughter') {
+        notifyDaughterMessage(message.text);
+      }
     });
 
     socket.on('close', () => {

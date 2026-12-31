@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert, AppState } from 'react-native';
+import { Alert, AppState, Keyboard } from 'react-native';
 
 import TestAppWrapper from '@/../__mocks__/TestAppWrapper';
 import { MESSENGER_WS_URL } from '@/config/messenger';
 import { clearBadge, requestBadgePermission } from '@/native/pushNotifications';
 
+import { formatMessageTimestamp } from './formatMessageTimestamp';
 import { Messenger } from './Messenger';
+import { MESSENGER_IDLE_MS } from './useIdleTimeout';
 
 jest.mock('@/native/pushNotifications', () => ({
   clearBadge: jest.fn(() => Promise.resolve()),
@@ -53,7 +55,21 @@ class MockWebSocket {
   }
 }
 
+const navigationListeners: Record<string, Array<() => void>> = {
+  blur: [],
+  focus: [],
+};
+
 const navigation = {
+  addListener: jest.fn((event: string, handler: () => void) => {
+    navigationListeners[event] = navigationListeners[event] ?? [];
+    navigationListeners[event]?.push(handler);
+    return () => {
+      navigationListeners[event] = (navigationListeners[event] ?? []).filter(
+        (item) => item !== handler,
+      );
+    };
+  }),
   goBack: jest.fn(),
 };
 
@@ -79,6 +95,9 @@ describe('Messenger screen', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     navigation.goBack.mockClear();
+    navigation.addListener.mockClear();
+    navigationListeners.blur = [];
+    navigationListeners.focus = [];
     mockedClearBadge.mockClear();
     mockedRequestBadgePermission.mockClear();
     mockedRequestBadgePermission.mockResolvedValue(PUSH_TOKEN);
@@ -109,14 +128,16 @@ describe('Messenger screen', () => {
     });
     expect(socket?.sent[0]).toBe(JSON.stringify({ pin: '0405', type: 'auth' }));
 
+    const timestamp = new Date(2026, 1, 2, 15, 25, 0).getTime();
     act(() => {
       socket?.receive({
         history: [
           {
             id: '1',
             sender: 'daughter',
+            status: 'sent',
             text: 'Hi Dad',
-            timestamp: Date.now(),
+            timestamp,
           },
         ],
         role: 'dad',
@@ -128,6 +149,15 @@ describe('Messenger screen', () => {
       'Connected',
     );
     expect(screen.getByText('Hi Dad')).toBeTruthy();
+    expect(screen.getByTestId('timestamp-1')).toHaveTextContent(
+      formatMessageTimestamp(timestamp),
+    );
+    expect(screen.getByTestId('timestamp-1')).toHaveTextContent(
+      '02/02/26 3:25pm',
+    );
+    expect(socket?.sent).toContain(
+      JSON.stringify({ type: 'read', upToId: '1' }),
+    );
   });
 
   test('sends a message when connected', () => {
@@ -151,11 +181,199 @@ describe('Messenger screen', () => {
     );
   });
 
+  test('shows receipt ticks only on the sender own messages', () => {
+    renderMessenger('0405', 'dad');
+    const socket = MockWebSocket.instances[0];
+
+    act(() => {
+      socket?.open();
+      socket?.receive({
+        history: [
+          {
+            id: 'in-1',
+            sender: 'daughter',
+            status: 'read',
+            text: 'Hi Dad',
+            timestamp: Date.now(),
+          },
+          {
+            id: 'out-1',
+            sender: 'dad',
+            status: 'sent',
+            text: 'Hi kiddo',
+            timestamp: Date.now(),
+          },
+        ],
+        role: 'dad',
+        type: 'auth_ok',
+      });
+    });
+
+    expect(screen.getByTestId('receipt-sent')).toBeTruthy();
+    expect(screen.queryByTestId('receipt-read')).toBeNull();
+
+    act(() => {
+      socket?.receive({
+        type: 'status',
+        updates: [{ id: 'out-1', status: 'delivered' }],
+      });
+    });
+    expect(screen.getByTestId('receipt-delivered')).toBeTruthy();
+
+    act(() => {
+      socket?.receive({
+        type: 'status',
+        updates: [{ id: 'out-1', status: 'read' }],
+      });
+    });
+    expect(screen.getByTestId('receipt-read')).toBeTruthy();
+  });
+
+  test('acks a live incoming message as read while the screen is open', () => {
+    renderMessenger('0504', 'daughter');
+    const socket = MockWebSocket.instances[0];
+
+    act(() => {
+      socket?.open();
+      socket?.receive({
+        history: [],
+        role: 'daughter',
+        type: 'auth_ok',
+      });
+      socket?.receive({
+        message: {
+          id: 'live-1',
+          sender: 'dad',
+          status: 'sent',
+          text: 'On my way',
+          timestamp: Date.now(),
+        },
+        type: 'message',
+      });
+    });
+
+    expect(socket?.sent).toContain(
+      JSON.stringify({ type: 'read', upToId: 'live-1' }),
+    );
+  });
+
   test('returns to the math game from Back', () => {
     renderMessenger();
 
     fireEvent.press(screen.getByTestId('messenger-back-button'));
     expect(navigation.goBack).toHaveBeenCalled();
+  });
+
+  test('goes back after 60 seconds without touch, typing, or keyboard', () => {
+    renderMessenger();
+
+    act(() => {
+      jest.advanceTimersByTime(MESSENGER_IDLE_MS - 1);
+    });
+    expect(navigation.goBack).not.toHaveBeenCalled();
+
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  test('resets the idle timer on touch, typing, and keyboard show', () => {
+    const keyboardListeners: Array<() => void> = [];
+    const addKeyboardListener = jest
+      .spyOn(Keyboard, 'addListener')
+      .mockImplementation((_event, handler) => {
+        keyboardListeners.push(handler as () => void);
+        return { remove: jest.fn() } as never;
+      });
+
+    renderMessenger();
+
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+    });
+    fireEvent(screen.getByTestId('messenger-screen'), 'touchStart');
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+    });
+    expect(navigation.goBack).not.toHaveBeenCalled();
+
+    fireEvent.changeText(screen.getByTestId('messenger-input'), 'hello');
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+    });
+    expect(navigation.goBack).not.toHaveBeenCalled();
+
+    act(() => {
+      for (const listener of keyboardListeners) {
+        listener();
+      }
+      jest.advanceTimersByTime(30_000);
+    });
+    expect(navigation.goBack).not.toHaveBeenCalled();
+
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+    });
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+    addKeyboardListener.mockRestore();
+  });
+
+  test('does not reset the idle timer when a message arrives', () => {
+    renderMessenger('0405', 'dad');
+    const socket = MockWebSocket.instances[0];
+
+    act(() => {
+      socket?.open();
+      socket?.receive({
+        history: [],
+        role: 'dad',
+        type: 'auth_ok',
+      });
+    });
+
+    act(() => {
+      jest.advanceTimersByTime(30_000);
+      socket?.receive({
+        message: {
+          id: 'idle-1',
+          sender: 'daughter',
+          status: 'sent',
+          text: 'Still here?',
+          timestamp: Date.now(),
+        },
+        type: 'message',
+      });
+      jest.advanceTimersByTime(30_000);
+    });
+
+    expect(screen.getByText('Still here?')).toBeTruthy();
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  test('pauses the idle timer when the screen loses focus or unmounts', () => {
+    const view = renderMessenger();
+
+    act(() => {
+      for (const listener of navigationListeners.blur) {
+        listener();
+      }
+    });
+    act(() => {
+      jest.advanceTimersByTime(MESSENGER_IDLE_MS);
+    });
+    expect(navigation.goBack).not.toHaveBeenCalled();
+
+    act(() => {
+      for (const listener of navigationListeners.focus) {
+        listener();
+      }
+    });
+    view.unmount();
+    act(() => {
+      jest.advanceTimersByTime(MESSENGER_IDLE_MS);
+    });
+    expect(navigation.goBack).not.toHaveBeenCalled();
   });
 
   test('shows Reset only for Dad after authentication', () => {
